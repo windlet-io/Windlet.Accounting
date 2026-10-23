@@ -88,7 +88,7 @@ public class Registering : AggregateBase
         var label = InputText.Sanitise(cmd.AgentLabel, AgentLabelMaxLength);
         if (label is null) return;
         var email = InputText.Sanitise(cmd.Email, EmailMaxLength);
-        if (email is not null && !LooksLikeEmail(email)) email = null;
+        if (email is not null && !Emails.LooksLikeEmail(email)) email = null;
 
         // The window is measured from the platform's clock, never the agent's: an anonymous caller's
         // `time` is hostile input, so a future stamp is clamped to now (it can only shorten its own window).
@@ -147,10 +147,4 @@ public class Registering : AggregateBase
 
     private bool CodeMatches(string? presented) =>
         UserCodes.IsValid(presented) && string.Equals(UserCodes.Normalize(presented), _userCode, StringComparison.Ordinal);
-
-    private static bool LooksLikeEmail(string s)
-    {
-        var at = s.IndexOf('@');
-        return at > 0 && at < s.Length - 1 && s.IndexOf('@', at + 1) < 0 && s[(at + 1)..].Contains('.') && !s.Any(char.IsWhiteSpace);
-    }
 }

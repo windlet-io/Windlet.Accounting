@@ -8,7 +8,7 @@ namespace Adapter;
 
 /// <summary>
 /// The seams the agent self-onboarding lane needs from the host: the registration window, the user-code
-/// minter and the platform clock (the ONLY clock the aggregates see — a command's own `time` is input,
+/// minter and the platform clock (the ONLY clock the aggregates see: a command's own `time` is input,
 /// judged against this). Defaults are production; tests pin them.
 /// </summary>
 public class WorkerOptions
@@ -23,24 +23,20 @@ public class Worker
     private readonly IDomainRepository _domainRepository;
     private readonly ILogger _logger;
     private readonly WorkerOptions _options;
-    private readonly Domain.Services.IEncryptionService? _encryption;
 
     private readonly Dictionary<string, Func<CloudEventRequest, Command>> _deserializers = CreateDeserializersMapping();
 
     public Worker(IDomainRepository domainRepository, ILogger logger) : this(domainRepository, new WorkerOptions(), logger) { }
 
-    /// <param name="encryption">Encrypts a model provider's key before it lands on the stream (2026-09-28). Null when ENCRYPTION_KEY is
-    /// not configured: a set-model-provider-key is then logged and dropped (ACKed — a retry cannot help), everything else runs.</param>
-    public Worker(IDomainRepository domainRepository, WorkerOptions options, ILogger logger, Domain.Services.IEncryptionService? encryption = null)
+    public Worker(IDomainRepository domainRepository, WorkerOptions options, ILogger logger)
     {
         _domainRepository = domainRepository;
         _options = options;
         _logger = logger;
-        _encryption = encryption;
     }
 
     /// <summary>
-    /// A registration id IS the agent's device code — the secret it exchanges for its key — so it never
+    /// A registration id IS the agent's device code (the secret it exchanges for its key), so it never
     /// reaches a log line: registrations (a person's agent or an administrator's) log as
     /// &lt;Kind&gt;:#&lt;8 hex of SHA-256(id)&gt;.
     /// </summary>
@@ -65,7 +61,7 @@ public class Worker
         if (command == null)
             throw new Exception(
                 $"I received CloudRequest Type:'{cloudRequest.Type}' Source:'{cloudRequest.Source}' Schema:'{cloudRequest.DataSchema}' but I was unable to deserialize a Command out of it");
-        
+
         IAggregate? aggregate = null;
         try
         {
@@ -73,33 +69,6 @@ public class Worker
             {
                 case OnboardIndividual onboardIndividual:
                     aggregate = Handle(onboardIndividual);
-                    break;
-                case ConfigureIndividual configureIndividual:
-                    aggregate = Handle(configureIndividual);
-                    break;
-                case ConfigureLicensing configureLicensing:
-                    aggregate = Handle(configureLicensing);
-                    break;
-                case DeprecateLicense deprecateLicense:
-                    aggregate = Handle(deprecateLicense);
-                    break;
-                case ReinstateLicense reinstateLicense:
-                    aggregate = Handle(reinstateLicense);
-                    break;
-                case RenewLicense renewLicense:
-                    aggregate = Handle(renewLicense);
-                    break;
-                case UpdateSubscriptionStatus updateSubscriptionStatus:
-                    aggregate = Handle(updateSubscriptionStatus);
-                    break;
-                case CancelPaidPlan cancelPaidPlan:
-                    aggregate = Handle(cancelPaidPlan);
-                    break;
-                case OverrideLicense overrideLicense:
-                    aggregate = Handle(overrideLicense);
-                    break;
-                case UpdatePaymentStatus updatePaymentStatus:
-                    aggregate = Handle(updatePaymentStatus);
                     break;
                 case GenerateApiKey generateApiKey:
                     aggregate = Handle(generateApiKey);
@@ -140,12 +109,6 @@ public class Worker
                 case SubmitSupportReply submitSupportReply:
                     aggregate = Handle(submitSupportReply);
                     break;
-                case SetModelProviderKey setModelProviderKey:
-                    aggregate = Handle(setModelProviderKey);
-                    break;
-                case ClearModelProviderKey clearModelProviderKey:
-                    aggregate = Handle(clearModelProviderKey);
-                    break;
                 case CloseAccount closeAccount:
                     aggregate = Handle(closeAccount);
                     break;
@@ -176,7 +139,6 @@ public class Worker
 
                 if (error.Length > 0)
                 {
-                    // TODO do we need our own BusinessException?
                     throw new Exception(error.ToString());
                 }
             }
@@ -197,8 +159,6 @@ public class Worker
                 : $"Error while processing a '{command.Metadata["source"]}' contracting: {failedEvent.Metadata["error"]}";
             errForLogging = failedEvent.Metadata.ContainsKey("error") ? failedEvent.Metadata["error"] : "undefined";
         }
-        // any other business error
-        // if (failedEvent.GetType().ToString().EndsWith("...FailedV1"))
 
         var errStack = !failedEvent.Metadata.ContainsKey("error-stack")
             ? string.Empty
@@ -213,49 +173,33 @@ public class Worker
         return err;
     }
 
-    private static Dictionary<string, Func<CloudEventRequest, Command>> CreateDeserializersMapping() 
+    private static Dictionary<string, Func<CloudEventRequest, Command>> CreateDeserializersMapping()
     {
         var mappers = AppDomain.CurrentDomain.GetAssemblies().SelectMany(t => t.GetTypes())
-            .Where(t => t.IsClass 
-                && !t.IsAbstract 
-                && t.Namespace is not null 
-                && t.Namespace.Contains("Adapter.Mappers", 
+            .Where(t => t.IsClass
+                && !t.IsAbstract
+                && t.Namespace is not null
+                && t.Namespace.Contains("Adapter.Mappers",
                 StringComparison.Ordinal))
-            .ToList(); 
-        var deserialisers = new Dictionary<string, Func<CloudEventRequest, Command>>(); 
-        foreach (var mapper in mappers) 
-        { 
-            var instance = Activator.CreateInstance(mapper); 
-            var schemaField = mapper?.GetProperty("Schema")?.GetValue(instance)?.ToString(); 
-            var methodInfo = mapper.GetMethod("Map"); 
-            Command func(CloudEventRequest request) => (Command)methodInfo.Invoke(instance, new object[] { request }); 
-            deserialisers.Add(schemaField, func); 
-        } 
-        return deserialisers; 
+            .ToList();
+        var deserialisers = new Dictionary<string, Func<CloudEventRequest, Command>>();
+        foreach (var mapper in mappers)
+        {
+            var instance = Activator.CreateInstance(mapper);
+            var schemaField = mapper?.GetProperty("Schema")?.GetValue(instance)?.ToString();
+            var methodInfo = mapper!.GetMethod("Map");
+            Command func(CloudEventRequest request) => (Command)methodInfo!.Invoke(instance, new object[] { request })!;
+            deserialisers.Add(schemaField!, func);
+        }
+        return deserialisers;
     }
+
+    // ── The account (ManagingIndividual) ─────────────────────────────────────
 
     private IAggregate Handle(OnboardIndividual command)
     {
-        Domain.Aggregates.ManagingIndividual aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            aggregate = Domain.Aggregates.ManagingIndividual.Create();
-        }
-
-        aggregate.OnboardIndividual(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(ConfigureIndividual command)
-    {
-        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        aggregate.ConfigureIndividual(command);
+        var aggregate = TryGet<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ManagingIndividual.Create();
+        aggregate.OnboardIndividual(command, _options.UtcNow());
         return aggregate;
     }
 
@@ -273,7 +217,7 @@ public class Worker
         return aggregate;
     }
 
-    /// <summary>An administrator's own answer: the same stream and the same "no individual → DLQ" as PostSupportReply (a human is waiting on it).</summary>
+    /// <summary>An administrator's own answer: the same stream and the same "no account → DLQ" as PostSupportReply (a human is waiting on it).</summary>
     private IAggregate? Handle(SubmitSupportReply command)
     {
         var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
@@ -281,170 +225,20 @@ public class Worker
         return aggregate;
     }
 
-    private IAggregate? Handle(ConfigureLicensing command)
+    private IAggregate? Handle(GenerateApiKey command)
     {
-        Domain.Aggregates.ManagingPlatform aggregate;
-
-        try
+        var aggregate = TryGet<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
+        if (aggregate is null)
         {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingPlatform>(command.Metadata["$correlationId"]);
+            _logger.LogInformation("GenerateApiKey for an unknown account — ignored");
+            return NoOp();
         }
-        catch (AggregateNotFoundException)
-        {
-            aggregate = Domain.Aggregates.ManagingPlatform.Create();
-        }
-
-        aggregate.ConfigureLicensing(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(DeprecateLicense command)
-    {
-        Domain.Aggregates.ManagingPlatform aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingPlatform>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.DeprecateLicense(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(ReinstateLicense command)
-    {
-        Domain.Aggregates.ManagingPlatform aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingPlatform>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.ReinstateLicense(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(RenewLicense command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.RenewLicense(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(UpdateSubscriptionStatus command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.UpdateSubscriptionStatus(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(CancelPaidPlan command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.CancelPaidPlan(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(OverrideLicense command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.OverrideLicense(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(UpdatePaymentStatus command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.UpdatePaymentStatus(command);
-
-        return aggregate;
-    }
-
-    private IAggregate? Handle(Domain.Commands.GenerateApiKey command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-
-        aggregate.GenerateApiKey(command);
-
+        aggregate.GenerateApiKey(command, _options.UtcNow());
         return aggregate;
     }
 
     /// <summary>
-    /// Closing is for good: an unknown account, or one already closed, is logged and ACKed — a replay could not do better.
+    /// Closing is for good: an unknown account, or one already closed, is logged and ACKed; a replay could not do better.
     /// </summary>
     private IAggregate? Handle(CloseAccount command)
     {
@@ -454,65 +248,24 @@ public class Worker
             _logger.LogInformation("CloseAccount for an unknown account — ignored");
             return NoOp();
         }
-        aggregate.CloseAccount(command);
-        return aggregate;
-    }
-
-    // ── Model provider keys (2026-09-28): the person's own key for the Investor console, encrypted on the account ──
-    // A missing account or a missing ENCRYPTION_KEY is logged and ACKed — never a failure event, never a DLQ entry: the
-    // person sees "no key" on the account page and sets it again; a replay of the same payload could not do better.
-
-    private IAggregate? Handle(SetModelProviderKey command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            _logger.LogInformation("SetModelProviderKey for an unknown account — ignored");
-            return NoOp();
-        }
-        if (_encryption is null)
-        {
-            _logger.LogError("SetModelProviderKey for ManagingIndividual:'{Tenant}' dropped: ENCRYPTION_KEY is not configured, the key cannot be stored", aggregate.AggregateId);
-            return NoOp();
-        }
-        aggregate.SetModelProviderKey(command, _encryption);
-        return aggregate;
-    }
-
-    private IAggregate? Handle(ClearModelProviderKey command)
-    {
-        Domain.Aggregates.ManagingIndividual aggregate;
-        try
-        {
-            aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
-        }
-        catch (AggregateNotFoundException)
-        {
-            _logger.LogInformation("ClearModelProviderKey for an unknown account — ignored");
-            return NoOp();
-        }
-        aggregate.ClearModelProviderKey(command);
+        aggregate.CloseAccount(command, _options.UtcNow());
         return aggregate;
     }
 
     // ── Agent self-onboarding (Registering) ──────────────────────────────────
     // Every business no-op (wrong code, expired, already claimed, unknown registration) is logged and
-    // ACKed — never a failure event, never a DLQ entry (a late click is not domain history).
+    // ACKed: never a failure event, never a DLQ entry (a late click is not domain history).
 
     private IAggregate Handle(RequestRegistration command)
     {
-        var aggregate = TryGetRegistration(command.Metadata["$correlationId"]) ?? Domain.Aggregates.Registering.Create();
+        var aggregate = TryGet<Domain.Aggregates.Registering>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.Registering.Create();
         aggregate.Request(command, _options.MintUserCode(), _options.RegistrationTtl, _options.UtcNow());
         return aggregate;
     }
 
     private IAggregate? Handle(ApproveRegistration command)
     {
-        var aggregate = TryGetRegistration(command.Metadata["$correlationId"]);
+        var aggregate = TryGet<Domain.Aggregates.Registering>(command.Metadata["$correlationId"]);
         if (aggregate is null)
         {
             _logger.LogInformation("ApproveRegistration for an unknown registration — ignored");
@@ -524,7 +277,7 @@ public class Worker
 
     private IAggregate? Handle(DenyRegistration command)
     {
-        var aggregate = TryGetRegistration(command.Metadata["$correlationId"]);
+        var aggregate = TryGet<Domain.Aggregates.Registering>(command.Metadata["$correlationId"]);
         if (aggregate is null)
         {
             _logger.LogInformation("DenyRegistration for an unknown registration — ignored");
@@ -537,27 +290,21 @@ public class Worker
     /// <summary>
     /// Two aggregates: the registration's own handler records the hash on the ACCOUNT first (idempotent on
     /// the hash), then marks itself claimed. The account is saved HERE, before the registration is saved by
-    /// the caller — in that order a crash between the two saves is healed by the redelivery (the account
+    /// the caller: in that order a crash between the two saves is healed by the redelivery (the account
     /// step is a no-op, the registration step completes). The reverse would leave a claimed registration
     /// whose key never landed.
     /// </summary>
     private IAggregate? Handle(ClaimRegistration command)
     {
-        var registration = TryGetRegistration(command.Metadata["$correlationId"]);
+        var registration = TryGet<Domain.Aggregates.Registering>(command.Metadata["$correlationId"]);
         if (registration is null)
         {
             _logger.LogInformation("ClaimRegistration for an unknown registration — ignored");
             return NoOp();
         }
-        Domain.Aggregates.ManagingIndividual? account = null;
-        try
-        {
-            account = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.TenantId);
-        }
-        catch (AggregateNotFoundException)
-        {
+        var account = TryGet<Domain.Aggregates.ManagingIndividual>(command.TenantId);
+        if (account is null)
             _logger.LogError("ClaimRegistration for {Registration}: tenant account not found — the key hash cannot be recorded; the registration stays approved", SafeId(registration));
-        }
         registration.Claim(command, account, _options.UtcNow());
         if (account is not null && account.UncommitedEvents().Any())
         {
@@ -604,7 +351,7 @@ public class Worker
 
     /// <summary>
     /// Two aggregates, in the order of <see cref="Handle(ClaimRegistration)"/>: the ADMINISTRATOR records the key hash
-    /// (idempotent on the hash) and is saved HERE, then the registration marked claimed is saved by the caller — a crash
+    /// (idempotent on the hash) and is saved HERE, then the registration marked claimed is saved by the caller; a crash
     /// between the two saves is healed by the redelivery. The administrator's stream is born here when it is their first
     /// key: the roster of administrators is the identity provider's, not ours.
     /// </summary>
@@ -648,18 +395,6 @@ public class Worker
         try
         {
             return _domainRepository.GetById<T>(id);
-        }
-        catch (AggregateNotFoundException)
-        {
-            return null;
-        }
-    }
-
-    private Domain.Aggregates.Registering? TryGetRegistration(string id)
-    {
-        try
-        {
-            return _domainRepository.GetById<Domain.Aggregates.Registering>(id);
         }
         catch (AggregateNotFoundException)
         {

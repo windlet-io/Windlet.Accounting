@@ -1,29 +1,20 @@
 ﻿namespace Domain.Events;
 
+/// <summary>
+/// A person's account is opened, keyed by their sign-in's subject (the Hanko user id, the stream's $correlationId): the email
+/// their sign-in verified when it could be read, and when. Nothing of a plan rides on it: Windlet bills by usage, from the
+/// market's events, never by licence.
+/// </summary>
 public class IndividualOnboardedV1 : Evento.Event
 {
-    public IndividualOnboardedV1(string email, string license, DateTime licenseExpiration, decimal price, string currency,
-        string billingInterval, IReadOnlyList<string> features, DateTime billingStart,
-        IDictionary<string, string> metadata)
+    public IndividualOnboardedV1(string email, DateTime onboardedAt, IDictionary<string, string> metadata)
     {
         Email = email;
-        License = license;
-        LicenseExpiration = licenseExpiration;
-        Price = price;
-        Currency = currency;
-        BillingInterval = billingInterval;
-        Features = features;
-        BillingStart = billingStart;
+        OnboardedAt = onboardedAt;
         Metadata = metadata;
     }
 
     public string Email { get; }
-    public string License { get; }
-    public DateTime LicenseExpiration { get; }
-    public decimal Price { get; }
-    public string Currency { get; }
-    public string BillingInterval { get; }
-    public IReadOnlyList<string> Features { get; }
-    public DateTime BillingStart { get; }
+    public DateTime OnboardedAt { get; }
     public IDictionary<string, string> Metadata { get; }
 }

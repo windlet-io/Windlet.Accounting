@@ -10,6 +10,6 @@
     "TenantId": "CORR-PORT-001",
     "Message": "Comparing two symbols on one chart is on the way — thanks for asking.",
     "AuthorId": "9a1b2c3d-0000-4000-8000-00000000ad01",
-    "AuthorEmail": "admin@dotquant.io"
+    "AuthorEmail": "admin@example.com"
   }
 }

@@ -11,7 +11,7 @@ namespace Host
     {
         static async Task Main(string[] args)
         {
-            Console.Title = "Accounting";
+            Console.Title = "Windlet.Accounting";
             using var host = CreateHostBuilder(args).Build();
             var logger = host.Services.GetRequiredService<ILogger<Program>>();
             try
@@ -27,8 +27,6 @@ namespace Host
 
         public static IHostBuilder CreateHostBuilder(string[] args)
         {
-            var hostName = "*";
-            if (args.Length > 0) hostName = args[0];
             IConfiguration configuration = BuildConfig();
 
             return Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder(args)
@@ -45,24 +43,20 @@ namespace Host
                 })
                 .ConfigureServices((hostContext, services) =>
                 {
-                    var settings = configuration.Get<Settings>();
+                    var settings = configuration.Get<Settings>() ?? new Settings();
                     services.AddSingleton(settings);
                     services.AddSingleton(configuration);
                     services.AddSingleton<Application>();
-                    // A model provider's key is stored encrypted (2026-09-28). No ENCRYPTION_KEY = no encryption service:
-                    // the Worker logs and drops set-model-provider-key, and the host still starts for everything else.
-                    if (!string.IsNullOrWhiteSpace(settings.EncryptionKey))
-                        services.AddSingleton<Domain.Services.IEncryptionService>(new AesGcmEncryption(settings.EncryptionKey));
                     var factory = new ConnectionFactory() { Uri = new Uri(settings.BUS_LINK) };
                     services.AddSingleton<IConnectionFactory>(factory);
-                    //services.AddSingleton<IDomainRepositoryProvider, DomainRepositoryProvider>();
                     services.AddHostedService(e => e.GetRequiredService<Application>());
                 });
         }
 
+        /// <summary>appsettings.json, then appsettings.{environment}.json (Development ships the placeholders), then the environment, which wins.</summary>
         private static IConfigurationRoot BuildConfig()
         {
-            var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "dev";
+            var env = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Development";
             var builder = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())
                 .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)

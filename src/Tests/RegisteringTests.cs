@@ -29,13 +29,13 @@ public class RegisteringTests
         _sut = new Worker(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => RequestedAt }, NullLogger.Instance);
     }
 
-    private void Request(Dictionary<string, dynamic>? edits = null, DateTime? at = null) =>
+    private void Request(Dictionary<string, dynamic?>? edits = null, DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/request-registration.json", edits ?? [], at ?? RequestedAt));
-    private void Onboard() => _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual-beta.json"));
-    private void Approve(DateTime? at = null, Dictionary<string, dynamic>? edits = null) =>
+    private void Onboard() => _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual.json"));
+    private void Approve(DateTime? at = null, Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/approve-registration.json", edits ?? [], at ?? RequestedAt.AddMinutes(2)));
     private void Deny() => _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/deny-registration.json"));
-    private void Claim(Dictionary<string, dynamic>? edits = null) =>
+    private void Claim(Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/claim-registration.json", edits ?? [], RequestedAt.AddMinutes(3)));
 
     private List<Evento.Event> RegistrationEvents => _repo.EventStore.TryGetValue(RegistrationId, out var e) ? e : [];
@@ -71,14 +71,14 @@ public class RegisteringTests
     [Test]
     public void Request_with_an_unusable_label_is_ignored()
     {
-        Request(new Dictionary<string, dynamic> { ["AgentLabel"] = "     " });
+        Request(new Dictionary<string, dynamic?> { ["AgentLabel"] = "     " });
         Assert.That(RegistrationEvents, Is.Empty);
     }
 
     [Test]
     public void Request_strips_controls_from_the_label_and_drops_a_malformed_email()
     {
-        Request(new Dictionary<string, dynamic> { ["AgentLabel"] = "  Claude​ on ﻿my box ", ["Email"] = "not an email" });
+        Request(new Dictionary<string, dynamic?> { ["AgentLabel"] = "  Claude​ on ﻿my box ", ["Email"] = "not an email" });
         var evt = (RegistrationRequestedV1)RegistrationEvents.Single();
         Assert.That(evt.AgentLabel, Is.EqualTo("Claude​ on my box"));
         Assert.That(evt.Email, Is.Null);
@@ -87,7 +87,7 @@ public class RegisteringTests
     [Test]
     public void Request_with_a_non_uuid_id_is_ignored()
     {
-        Request(new Dictionary<string, dynamic> { ["CorrelationId"] = "not-a-device-code" });
+        Request(new Dictionary<string, dynamic?> { ["CorrelationId"] = "not-a-device-code" });
         Assert.That(_repo.EventStore, Is.Empty);
     }
 
@@ -125,7 +125,7 @@ public class RegisteringTests
     public void Approve_accepts_any_formatting_of_the_code()
     {
         Request();
-        Approve(edits: new Dictionary<string, dynamic> { ["UserCode"] = "cdfg hjkm" });
+        Approve(edits: new Dictionary<string, dynamic?> { ["UserCode"] = "cdfg hjkm" });
         Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationApprovedV1>());
     }
 
@@ -133,7 +133,7 @@ public class RegisteringTests
     public void Approve_with_the_wrong_code_does_nothing()
     {
         Request();
-        Approve(edits: new Dictionary<string, dynamic> { ["UserCode"] = "CDFGHJKN" });
+        Approve(edits: new Dictionary<string, dynamic?> { ["UserCode"] = "CDFGHJKN" });
         Assert.That(RegistrationEvents, Has.Count.EqualTo(1));
     }
 
@@ -246,7 +246,7 @@ public class RegisteringTests
         Approve();
         // "PORT-001" resolves to the SAME onboarded account in the in-memory repository (it matches by suffix),
         // so the account IS loaded and only the registration's own tenant guard can refuse the claim.
-        Claim(new Dictionary<string, dynamic> { ["TenantId"] = "PORT-001" });
+        Claim(new Dictionary<string, dynamic?> { ["TenantId"] = "PORT-001" });
         Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty);
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>(), Is.Empty);
     }
@@ -257,7 +257,7 @@ public class RegisteringTests
         Onboard();
         Request();
         Approve();
-        Claim(new Dictionary<string, dynamic> { ["KeyHash"] = "ABCDEF" });
+        Claim(new Dictionary<string, dynamic?> { ["KeyHash"] = "ABCDEF" });
         Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty);
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>(), Is.Empty);
     }

@@ -1,4 +1,4 @@
-﻿using Adapter;
+using Adapter;
 using CloudEventData;
 using Evento;
 using Evento.Repository.Grpc;
@@ -26,21 +26,18 @@ public class Application : IHostedService
     private Task _connectionTask;
     private CancellationTokenSource _connectionCts;
 
-    private readonly Domain.Services.IEncryptionService? _encryption;
-
     // Stops the host on a HostFault: the message stays queued for the restarted host.
 
     private readonly IHostApplicationLifetime? _lifetime;
 
 
-    public Application(IConnectionFactory connectionFactory, Settings settings, ILogger<Application> logger, Domain.Services.IEncryptionService? encryption = null, IHostApplicationLifetime? lifetime = null)
+    public Application(IConnectionFactory connectionFactory, Settings settings, ILogger<Application> logger, IHostApplicationLifetime? lifetime = null)
     {
 
         _lifetime = lifetime;
         _settings = settings;
         _connectionFactory = connectionFactory;
         _logger = logger;
-        _encryption = encryption;
     }
 
     private static string BuildSafeLog(string value)
@@ -69,8 +66,6 @@ public class Application : IHostedService
                     _channel = await _connection.CreateChannelAsync(cancellationToken: token);
                     _logger.LogInformation("Connected to RabbitMQ Host: '{Host}'", BuildSafeLog(_settings.BUS_LINK));
                     _logger.LogInformation("Listening to '{Queue}' queue", _settings.QueueName);
-                    if (_encryption is null)
-                        _logger.LogInformation("ENCRYPTION_KEY is not configured: set-model-provider-key commands will be logged and dropped");
                     break;
                 }
                 catch (Exception ex)
@@ -113,7 +108,7 @@ public class Application : IHostedService
                     _domainRepository = new EventStoreDomainRepository(_settings.EventCategory, SharedKurrentDbClient.BuildClient(_settings));
                     _worker = new Worker(_domainRepository,
                         new WorkerOptions { RegistrationTtl = TimeSpan.FromMinutes(Math.Max(1, _settings.RegistrationTtlMinutes)) },
-                        _logger, _encryption);
+                        _logger);
                     if (message != null)
                     {
                         _worker.Process(message);

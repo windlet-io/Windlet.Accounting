@@ -34,12 +34,12 @@ public class AdminRegisteringTests
     private Worker WorkerAt(DateTime utcNow) =>
         new(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => utcNow }, NullLogger.Instance);
 
-    private void Request(Dictionary<string, dynamic>? edits = null) =>
+    private void Request(Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/request-admin-registration.json", edits ?? [], RequestedAt));
-    private void Approve(DateTime? at = null, Dictionary<string, dynamic>? edits = null) =>
+    private void Approve(DateTime? at = null, Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/approve-admin-registration.json", edits ?? [], at ?? RequestedAt.AddMinutes(2)));
     private void Deny() => _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/deny-admin-registration.json"));
-    private void Claim(Dictionary<string, dynamic>? edits = null, DateTime? at = null) =>
+    private void Claim(Dictionary<string, dynamic?>? edits = null, DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/claim-admin-registration.json", edits ?? [], at ?? RequestedAt.AddMinutes(3)));
     private void Revoke(DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/revoke-admin-key.json", [], at ?? RequestedAt.AddMinutes(10)));
@@ -71,8 +71,8 @@ public class AdminRegisteringTests
     [Test]
     public void A_request_with_an_unusable_label_or_a_non_uuid_id_is_ignored()
     {
-        Request(new Dictionary<string, dynamic> { ["AgentLabel"] = "     " });
-        Request(new Dictionary<string, dynamic> { ["CorrelationId"] = "not-a-device-code" });
+        Request(new Dictionary<string, dynamic?> { ["AgentLabel"] = "     " });
+        Request(new Dictionary<string, dynamic?> { ["CorrelationId"] = "not-a-device-code" });
         Assert.That(_repo.EventStore, Is.Empty);
     }
 
@@ -80,14 +80,14 @@ public class AdminRegisteringTests
     public void An_administrator_approves_with_the_code_the_agent_showed_them_and_the_approval_names_them()
     {
         Request();
-        Approve(edits: new Dictionary<string, dynamic> { ["UserCode"] = "cdfg hjkm" });
+        Approve(edits: new Dictionary<string, dynamic?> { ["UserCode"] = "cdfg hjkm" });
 
         var evt = RegistrationEvents.Last() as AdminRegistrationApprovedV1;
         Assert.That(evt, Is.Not.Null);
         Assert.Multiple(() =>
         {
             Assert.That(evt!.AdminId, Is.EqualTo(AdminId));
-            Assert.That(evt.AdminEmail, Is.EqualTo("admin@dotquant.io"));
+            Assert.That(evt.AdminEmail, Is.EqualTo("admin@example.com"));
             Assert.That(evt.ApprovedAt, Is.EqualTo(RequestedAt.AddMinutes(2)));
             Assert.That(evt.Metadata.ContainsKey("tenant-id"), Is.False, "the approver is an administrator, not an account");
         });
@@ -100,7 +100,7 @@ public class AdminRegisteringTests
     public void A_wrong_code_an_expired_window_or_a_denied_request_approves_nothing()
     {
         Request();
-        Approve(edits: new Dictionary<string, dynamic> { ["UserCode"] = "CDFG-HJKK" });
+        Approve(edits: new Dictionary<string, dynamic?> { ["UserCode"] = "CDFG-HJKK" });
         Assert.That(RegistrationEvents, Has.Count.EqualTo(1), "a wrong code is silence");
 
         var late = WorkerAt(RequestedAt.AddMinutes(16));
@@ -161,7 +161,7 @@ public class AdminRegisteringTests
         {
             Assert.That(issued!.Hash, Is.EqualTo(Hash));
             Assert.That(issued.Label, Is.EqualTo("Claude Code on the admin laptop"));
-            Assert.That(issued.Email, Is.EqualTo("admin@dotquant.io"));
+            Assert.That(issued.Email, Is.EqualTo("admin@example.com"));
             Assert.That(issued.IssuedAt, Is.EqualTo(RequestedAt.AddMinutes(3)));
             Assert.That(issued.Metadata["$correlationId"], Is.EqualTo(AdminId), "the administrator's own stream");
             Assert.That(issued.Metadata.ContainsKey("tenant-id"), Is.False, "an administrator's key is nobody's tenant");
@@ -184,11 +184,11 @@ public class AdminRegisteringTests
         Assert.That(AdminEvents, Is.Empty, "not approved");
 
         Approve();
-        Claim(new Dictionary<string, dynamic> { ["AdminId"] = OtherAdminId });
+        Claim(new Dictionary<string, dynamic?> { ["AdminId"] = OtherAdminId });
         Assert.That(AdminEvents, Is.Empty, "the approver is the only one whose key this is");
         Assert.That(_repo.EventStore.ContainsKey(OtherAdminId), Is.False);
 
-        Claim(new Dictionary<string, dynamic> { ["KeyHash"] = "ABCDEF" });
+        Claim(new Dictionary<string, dynamic?> { ["KeyHash"] = "ABCDEF" });
         Assert.That(AdminEvents, Is.Empty, "a malformed hash is refused");
         Assert.That(RegistrationEvents.OfType<AdminRegistrationClaimedV1>(), Is.Empty);
     }
@@ -225,10 +225,10 @@ public class AdminRegisteringTests
         Assert.That(AdminEvents, Has.Count.EqualTo(2), "a revoked key does not come back");
 
         // Another registration of the same administrator, claimed with a stamp older than the revocation: still a replay for the key.
-        var second = new Dictionary<string, dynamic> { ["CorrelationId"] = SecondRegistrationId };
+        var second = new Dictionary<string, dynamic?> { ["CorrelationId"] = SecondRegistrationId };
         Request(second);
         Approve(edits: second);
-        Claim(new Dictionary<string, dynamic> { ["CorrelationId"] = SecondRegistrationId, ["KeyHash"] = SecondHash }, at: RequestedAt.AddMinutes(4));
+        Claim(new Dictionary<string, dynamic?> { ["CorrelationId"] = SecondRegistrationId, ["KeyHash"] = SecondHash }, at: RequestedAt.AddMinutes(4));
         Assert.That(AdminEvents, Has.Count.EqualTo(2), "a claim stamped at or before the last change records no key");
     }
 
@@ -238,13 +238,13 @@ public class AdminRegisteringTests
         Request();
         Approve();
         Claim();
-        Claim(new Dictionary<string, dynamic> { ["KeyHash"] = SecondHash });
+        Claim(new Dictionary<string, dynamic?> { ["KeyHash"] = SecondHash });
         Assert.That(AdminEvents, Has.Count.EqualTo(1), "a claimed request issues no second key");
 
-        var second = new Dictionary<string, dynamic> { ["CorrelationId"] = SecondRegistrationId };
+        var second = new Dictionary<string, dynamic?> { ["CorrelationId"] = SecondRegistrationId };
         Request(second);
         Approve(edits: second);
-        Claim(new Dictionary<string, dynamic> { ["CorrelationId"] = SecondRegistrationId, ["KeyHash"] = SecondHash }, at: RequestedAt.AddMinutes(5));
+        Claim(new Dictionary<string, dynamic?> { ["CorrelationId"] = SecondRegistrationId, ["KeyHash"] = SecondHash }, at: RequestedAt.AddMinutes(5));
         Assert.That(AdminEvents.OfType<AdminKeyIssuedV1>().Select(e => e.Hash), Is.EqualTo(new[] { Hash, SecondHash }), "the new key replaces the last on the one stream");
         Assert.That(_repo.EventStore[SecondRegistrationId].Last(), Is.TypeOf<AdminRegistrationClaimedV1>());
 
