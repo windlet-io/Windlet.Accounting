@@ -47,7 +47,7 @@ public class CertManager
             // Save the PFX with no password
             store.Save(stream, null, new SecureRandom());
 
-            return new X509Certificate2(stream.ToArray(), (string)null, X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+            return X509CertificateLoader.LoadPkcs12(stream.ToArray(), null, X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
         }
     }
 }

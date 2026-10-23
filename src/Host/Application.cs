@@ -14,28 +14,22 @@ namespace Host;
 
 public class Application : IHostedService
 {
-    //private readonly IDomainRepositoryProvider _domainRepositoryProvider;
     private readonly Settings _settings;
     private readonly IConnectionFactory _connectionFactory;
-    private IConnection _connection;
+    private IConnection? _connection;
     private AsyncEventingBasicConsumer? _consumer;
-    private IChannel _channel;
-    private IDomainRepository _domainRepository;
-    private Worker _worker;
+    private IChannel? _channel;
+    private IDomainRepository? _domainRepository;
+    private Worker? _worker;
     private readonly ILogger<Application> _logger;
     /// <summary>The command catalogue shipped beside the binaries: every payload is validated against it before it is mapped.</summary>
     private readonly SchemaCatalogue _schemas = SchemaCatalogue.FromDirectory();
-    private Task _connectionTask;
-    private CancellationTokenSource _connectionCts;
-
-    // Stops the host on a HostFault: the message stays queued for the restarted host.
-
+    private CancellationTokenSource? _connectionCts;
+    /// <summary>Stops the host on a HostFault: the message stays queued for the restarted host.</summary>
     private readonly IHostApplicationLifetime? _lifetime;
-
 
     public Application(IConnectionFactory connectionFactory, Settings settings, ILogger<Application> logger, IHostApplicationLifetime? lifetime = null)
     {
-
         _lifetime = lifetime;
         _settings = settings;
         _connectionFactory = connectionFactory;
@@ -77,8 +71,9 @@ public class Application : IHostedService
                 }
             }
             if (_connectionCts.Token.IsCancellationRequested) return;
+            if (_channel is null) return; // never: the loop leaves only cancelled or connected
 
-            var args = new Dictionary<string, object>
+            var args = new Dictionary<string, object?>
             {
                 { "x-dead-letter-exchange", $"dlx-{_settings.QueueName}" },
                 { "x-dead-letter-routing-key", _settings.QueueName }
@@ -161,7 +156,6 @@ public class Application : IHostedService
         if (_connectionCts != null)
         {
             await _connectionCts.CancelAsync();
-            try { await _connectionTask; } catch { /* ignore */ }
             _connectionCts.Dispose();
         }
         if (_connection != null)
