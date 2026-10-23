@@ -9,9 +9,11 @@ namespace Tests;
 /// The account through the Worker with the in-memory repository: opened once, its support thread, its key, its close.
 /// Assertions read the EVENTS the repository stored and the behaviour a following command shows, never a field.
 /// </summary>
-public class ManagingIndividualTests
+public class ManagingAccountTests
 {
     private const string TenantId = "CORR-PORT-001";
+    private const string OrganisationId = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+    private static readonly DateTime CreatedAt = new(2026, 10, 23, 9, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime OnboardedAt = new(2025, 5, 1, 10, 48, 50, 841, DateTimeKind.Utc);
     private static readonly DateTime ClosedAt = new(2025, 5, 1, 12, 30, 0, DateTimeKind.Utc);
 
@@ -22,7 +24,7 @@ public class ManagingIndividualTests
     public void Setup()
     {
         _repo = new InMemoryDomainRepository();
-        _sut = new Worker(_repo, new WorkerOptions { UtcNow = () => OnboardedAt }, NullLogger.Instance);
+        _sut = new Worker(_repo, new WorkerOptions { UtcNow = () => OnboardedAt, MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance);
     }
 
     private void Onboard(Dictionary<string, dynamic?>? edits = null, DateTime? at = null) =>
@@ -38,8 +40,13 @@ public class ManagingIndividualTests
     private void Close(DateTime? at = null, Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/close-account.json", edits ?? [], at ?? ClosedAt));
 
+    private void CreateOrganisation(Dictionary<string, dynamic?>? edits = null, DateTime? at = null) =>
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/create-organisation.json", edits ?? [], at ?? CreatedAt));
+
     private List<Evento.Event> AccountEvents => _repo.EventStore.TryGetValue(TenantId, out var e) ? e : [];
+    private List<Evento.Event> OrganisationEvents => _repo.EventStore.TryGetValue(OrganisationId, out var e) ? e : [];
     private List<T> Of<T>() => AccountEvents.OfType<T>().ToList();
+    private List<T> OfOrganisation<T>() => OrganisationEvents.OfType<T>().ToList();
 
     // ── Onboarding: once, with the sign-in's email, nothing of a plan ──
 
@@ -336,5 +343,132 @@ public class ManagingIndividualTests
 
         Assert.That(AccountEvents.Select(e => e.GetType().Name),
             Is.EqualTo(new[] { nameof(IndividualOnboardedV1), nameof(AccountClosedV1) }), "a closed account takes no message, from the person or from us");
+    }
+
+    // ── An organisation: a tenant of its own, under the id the platform minted, with its owner and the entity its invoices name ──
+
+    [Test]
+    public void Given_CreateOrganisation_Then_Its_Account_Opens_With_Its_Owner_And_The_Billing_Identity_Normalised()
+    {
+        Onboard();
+        CreateOrganisation();
+
+        var evt = OrganisationEvents.Single() as OrganisationOnboardedV1;
+        Assert.That(evt, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(evt!.Name, Is.EqualTo("Acme Robotics"));
+            Assert.That(evt.OwnerId, Is.EqualTo(TenantId), "the creator's own account is the first owner");
+            Assert.That(evt.CreatedAt, Is.EqualTo(CreatedAt));
+            Assert.That(evt.LegalName, Is.EqualTo("Acme Robotics Ltd"));
+            Assert.That(evt.RegistrationNumber, Is.EqualTo("GB123456789"));
+            Assert.That(evt.AddressLines, Is.EqualTo(new[] { "1 Foundry Lane", "Sheffield", "S1 2AB" }));
+            Assert.That(evt.Country, Is.EqualTo("GB"), "ISO 3166-1 alpha-2, upper case");
+            Assert.That(evt.BillingEmail, Is.EqualTo("invoices@acme.example"), "lower case");
+            Assert.That(evt.Metadata["$correlationId"], Is.EqualTo(OrganisationId), "the organisation's own stream");
+            Assert.That(evt.Metadata["tenant-id"], Is.EqualTo(OrganisationId), "the organisation's partition, whatever route it came in on");
+        });
+        Assert.That(AccountEvents, Has.Count.EqualTo(1), "nothing lands on the creator's own stream");
+    }
+
+    [Test]
+    public void Given_CreateOrganisation_Redelivered_Then_It_Opens_Once()
+    {
+        CreateOrganisation();
+        CreateOrganisation();
+        CreateOrganisation(at: CreatedAt.AddMinutes(5), edits: new Dictionary<string, dynamic?> { ["Name"] = "Acme Robotics (again)" });
+        Assert.That(OrganisationEvents, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void Given_CreateOrganisation_With_The_Id_Written_In_Upper_Case_Then_The_Stream_Is_Its_Canonical_Lower_Case()
+    {
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = OrganisationId.ToUpperInvariant() });
+        Assert.That(OrganisationEvents, Has.Count.EqualTo(1));
+        Assert.That(_repo.EventStore.Keys, Is.EqualTo(new[] { OrganisationId }));
+    }
+
+    [Test]
+    public void Given_CreateOrganisation_With_An_Id_The_Platform_Did_Not_Mint_Then_Nothing_Opens()
+    {
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = "acme" });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = Guid.Empty.ToString() });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = "" });
+        Assert.That(_repo.EventStore, Is.Empty, "an id that is not a UUID, the empty UUID, or none: not the platform's");
+    }
+
+    [Test]
+    public void Given_CreateOrganisation_Over_An_Account_That_Holds_The_Id_Then_It_Takes_Nothing_Over()
+    {
+        Onboard(new Dictionary<string, dynamic?> { ["UserId"] = OrganisationId });
+        CreateOrganisation();
+        Assert.That(OrganisationEvents.Select(e => e.GetType().Name), Is.EqualTo(new[] { nameof(IndividualOnboardedV1) }), "the person's account stands; the organisation is not opened over it");
+    }
+
+    [Test]
+    public void Given_CreateOrganisation_Without_A_Usable_Name_Or_Creator_Then_Nothing_Opens()
+    {
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["Name"] = "   " });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["Name"] = new string('n', 81) });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["TenantId"] = "" });
+        Assert.That(_repo.EventStore, Is.Empty);
+    }
+
+    [Test]
+    public void Given_CreateOrganisation_With_A_Billing_Identity_An_Invoice_Could_Not_Carry_Then_Nothing_Opens()
+    {
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["LegalName"] = "" });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string>() });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string> { "1", "2", "3", "4", "5", "6" } });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string> { "1 Foundry Lane", "  " } });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["Country"] = "GBR" });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["Country"] = "" });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["BillingEmail"] = "invoices at acme" });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["RegistrationNumber"] = "\u0007\u0008" });
+        Assert.That(_repo.EventStore, Is.Empty, "no legal name, no or too many or an unusable address line, a country that is not two letters, an email that is not one, an unusable number");
+    }
+
+    [Test]
+    public void Given_CreateOrganisation_Without_A_Registration_Number_Then_It_Opens_With_None()
+    {
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["RegistrationNumber"] = null });
+        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e60", ["RegistrationNumber"] = "  " });
+        Assert.That(_repo.EventStore.Values.SelectMany(e => e).OfType<OrganisationOnboardedV1>().Select(e => e.RegistrationNumber), Is.EqualTo(new string?[] { null, null }), "a sole trader has none");
+    }
+
+    [Test]
+    public void Given_An_Organisation_When_GenerateApiKey_Or_A_Claimed_Registration_Then_No_Key_Lands_On_It_In_This_Slice()
+    {
+        CreateOrganisation();
+        GenerateKey(at: CreatedAt.AddMinutes(1), edits: new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId });
+        Assert.That(OfOrganisation<ApiKeyGeneratedV1>(), Is.Empty, "an organisation's keys are minted with role ids, a later slice");
+
+        // An agent's registration approved for the organisation completes with nothing to redeem (the registration's window is the platform clock's).
+        var later = new Worker(_repo, new WorkerOptions { UtcNow = () => CreatedAt.AddMinutes(2), MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance);
+        later.Process(Helpers.BuildCloudRequest("./PayloadSamples/request-registration.json", [], CreatedAt.AddMinutes(2)));
+        later.Process(Helpers.BuildCloudRequest("./PayloadSamples/approve-registration.json", new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId }, CreatedAt.AddMinutes(3)));
+        later.Process(Helpers.BuildCloudRequest("./PayloadSamples/claim-registration.json", new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId }, CreatedAt.AddMinutes(4)));
+        Assert.That(OfOrganisation<ApiKeyGeneratedV1>(), Is.Empty);
+        Assert.That(_repo.EventStore["9d2f7b1e-3c4a-4e5f-8a6b-7c8d9e0f1a2b"].Last(), Is.TypeOf<RegistrationClaimedV1>());
+    }
+
+    [Test]
+    public void Given_An_Organisation_When_CloseAccount_Then_It_Closes_Once_For_Good()
+    {
+        CreateOrganisation();
+        Close(at: CreatedAt.AddDays(1), edits: new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId });
+        Close(at: CreatedAt.AddDays(2), edits: new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId });
+
+        Assert.That(OrganisationEvents.Select(e => e.GetType().Name), Is.EqualTo(new[] { nameof(OrganisationOnboardedV1), nameof(AccountClosedV1) }));
+        Assert.That(((AccountClosedV1)OrganisationEvents.Last()).ClosedAt, Is.EqualTo(CreatedAt.AddDays(1)));
+    }
+
+    [Test]
+    public void Given_An_Organisation_Then_Its_Account_Rebuilds_From_Its_Stream()
+    {
+        CreateOrganisation();
+        var rebuilt = _repo.GetById<Domain.Aggregates.ManagingAccount>(OrganisationId);
+        Assert.That(rebuilt.AggregateId, Is.EqualTo(OrganisationId));
+        Assert.That(rebuilt.UncommitedEvents(), Is.Empty);
     }
 }

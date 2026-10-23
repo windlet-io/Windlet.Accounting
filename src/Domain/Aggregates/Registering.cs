@@ -10,7 +10,7 @@ namespace Domain.Aggregates;
 /// → approved by a signed-in human for THEIR account | denied → claimed once by the token endpoint.
 /// Stream key = the registration id = the agent's device code. Every guard is a silent no-op (the
 /// Worker logs the state it found); nothing here is a failure event — a wrong code or a late click is
-/// not domain history. The key hash never lives here: the claim puts it on the ACCOUNT (ManagingIndividual).
+/// not domain history. The key hash never lives here: the claim puts it on the ACCOUNT (ManagingAccount).
 /// Only the id and the command handlers are public — the state is the events' business (the Synchroniser
 /// projects it), never another class's.
 /// </summary>
@@ -127,7 +127,7 @@ public class Registering : AggregateBase
     /// loaded by the Worker; null (no such account) leaves the registration approved and is logged there.
     /// Returns true when the claim was accepted (so the Worker knows to save the account too).
     /// </summary>
-    public bool Claim(ClaimRegistration cmd, ManagingIndividual? account, DateTime utcNow)
+    public bool Claim(ClaimRegistration cmd, ManagingAccount? account, DateTime utcNow)
     {
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));

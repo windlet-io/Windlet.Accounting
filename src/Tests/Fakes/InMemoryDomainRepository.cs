@@ -1,91 +1,44 @@
 ﻿using Evento;
 
-namespace Tests.Fakes
+namespace Tests.Fakes;
+
+/// <summary>
+/// The repository in memory, shaped like the real one: a stream per aggregate id, and an aggregate rebuilt from its stream
+/// on every load (so a test proves the Apply transitions, not an instance kept warm). Two aggregates of different kinds may
+/// share a stream id, as an organisation's account and its people do.
+/// </summary>
+public class InMemoryDomainRepository : IDomainRepository
 {
-    public class InMemoryDomainRepository : IDomainRepository
+    private readonly Dictionary<string, List<Event>> _eventStore = new(StringComparer.Ordinal);
+
+    public Dictionary<string, List<Event>> EventStore => _eventStore;
+
+    public IEnumerable<Event> Save<TAggregate>(TAggregate aggregate) where TAggregate : IAggregate
     {
-        private readonly Dictionary<string, List<Event>> _eventStore = new();
-        //private IAggregate _aggregate;
-        private IDictionary<Type, IAggregate> _aggregates = new Dictionary<Type, IAggregate>();
-
-        public Dictionary<string, List<Event>> EventStore => _eventStore;
-        public IEnumerable<Event> Save<TAggregate>(TAggregate aggregate) where TAggregate : IAggregate
-        {
-            var uncommittedEvents = aggregate.UncommitedEvents().ToList();
-            if (!_eventStore.ContainsKey(aggregate.AggregateId))
-            {
-                _eventStore.Add(aggregate.AggregateId, aggregate.UncommitedEvents().ToList());
-            }
-            else
-            {
-                _eventStore[aggregate.AggregateId].AddRange(aggregate.UncommitedEvents().ToList());
-            }
-            aggregate.ClearUncommitedEvents();
-            if (!_aggregates.ContainsKey(aggregate.GetType()))
-                _aggregates.Add(aggregate.GetType(), aggregate);
-            _aggregates[aggregate.GetType()] = aggregate;
-            return uncommittedEvents;
-        }
-
-        public Task<IEnumerable<Event>> SaveAsync<TAggregate>(TAggregate aggregate) where TAggregate : IAggregate
-        {
-            var uncommittedEvents = aggregate.UncommitedEvents().ToList();
-            if (!_eventStore.ContainsKey(aggregate.AggregateId))
-            {
-                _eventStore.Add(aggregate.AggregateId, aggregate.UncommitedEvents().ToList());
-            }
-            else
-            {
-                _eventStore[aggregate.AggregateId].AddRange(aggregate.UncommitedEvents().ToList());
-            }
-            aggregate.ClearUncommitedEvents();
-            _aggregates[aggregate.GetType()] = aggregate;
-            return new Task<IEnumerable<Event>>(uncommittedEvents.AsEnumerable);
-        }
-
-        public TResult GetById<TResult>(string correlationId) where TResult : IAggregate, new()
-        {
-            foreach (var aggregate in _aggregates)
-            {
-                try
-                {
-                    var result = (TResult) aggregate.Value;
-                    if (result.AggregateId.EndsWith(correlationId))
-                        return result;
-                }
-                catch (Exception e)
-                {
-                    // ignored
-                }
-            }
-            //if (_aggregates.ContainsKey(TResult) != null && _aggregate.AggregateId.EndsWith(correlationId))
-            //    return (TResult)_aggregate;
-            throw new AggregateNotFoundException("inmemory");
-        }
-
-        public TResult GetById<TResult>(string correlationId, int eventsToLoad) where TResult : IAggregate, new()
-        {
-            foreach (var aggregate in _aggregates)
-            {
-                try
-                {
-                    var result = (TResult)aggregate.Value;
-                    if (result.AggregateId.EndsWith(correlationId))
-                        return result;
-                }
-                catch (Exception e)
-                {
-                    // ignored
-                }
-            }
-            //if (_aggregate != null && _aggregate.AggregateId.EndsWith(correlationId))
-            //    return (TResult)_aggregate;
-            throw new AggregateNotFoundException("inmemory");
-        }
-
-        public void DeleteAggregate<TAggregate>(string correlationId, bool hard)
-        {
-
-        }
+        var uncommittedEvents = aggregate.UncommitedEvents().ToList();
+        if (uncommittedEvents.Count == 0) return uncommittedEvents;
+        if (aggregate.AggregateId.Length == 0) throw new InvalidOperationException("an aggregate with no id cannot be saved");
+        if (!_eventStore.TryGetValue(aggregate.AggregateId, out var stream))
+            _eventStore[aggregate.AggregateId] = stream = [];
+        stream.AddRange(uncommittedEvents);
+        aggregate.ClearUncommitedEvents();
+        return uncommittedEvents;
     }
+
+    public Task<IEnumerable<Event>> SaveAsync<TAggregate>(TAggregate aggregate) where TAggregate : IAggregate =>
+        Task.FromResult(Save(aggregate));
+
+    public TResult GetById<TResult>(string correlationId) where TResult : IAggregate, new()
+    {
+        if (!_eventStore.TryGetValue(correlationId, out var stream)) throw new AggregateNotFoundException("inmemory");
+        var aggregate = new TResult();
+        foreach (var evt in stream) aggregate.ApplyEvent(evt);
+        // A stream that holds only another kind's events rebuilds nothing of this kind.
+        if (aggregate.AggregateId.Length == 0) throw new AggregateNotFoundException("inmemory");
+        return aggregate;
+    }
+
+    public TResult GetById<TResult>(string correlationId, int eventsToLoad) where TResult : IAggregate, new() => GetById<TResult>(correlationId);
+
+    public void DeleteAggregate<TAggregate>(string correlationId, bool hard) => _eventStore.Remove(correlationId);
 }

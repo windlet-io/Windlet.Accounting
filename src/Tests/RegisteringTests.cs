@@ -244,9 +244,8 @@ public class RegisteringTests
         Onboard();
         Request();
         Approve();
-        // "PORT-001" resolves to the SAME onboarded account in the in-memory repository (it matches by suffix),
-        // so the account IS loaded and only the registration's own tenant guard can refuse the claim.
-        Claim(new Dictionary<string, dynamic?> { ["TenantId"] = "PORT-001" });
+        // Approved for one tenant, claimed for another: the registration's own tenant guard refuses, before any account is asked.
+        Claim(new Dictionary<string, dynamic?> { ["TenantId"] = "CORR-PORT-002" });
         Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty);
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>(), Is.Empty);
     }

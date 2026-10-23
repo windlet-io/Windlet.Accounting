@@ -70,6 +70,9 @@ public class Worker
                 case OnboardIndividual onboardIndividual:
                     aggregate = Handle(onboardIndividual);
                     break;
+                case CreateOrganisation createOrganisation:
+                    aggregate = Handle(createOrganisation);
+                    break;
                 case GenerateApiKey generateApiKey:
                     aggregate = Handle(generateApiKey);
                     break;
@@ -194,25 +197,33 @@ public class Worker
         return deserialisers;
     }
 
-    // ── The account (ManagingIndividual) ─────────────────────────────────────
+    // ── The account (ManagingAccount): a person's or an organisation's ──────────
 
     private IAggregate Handle(OnboardIndividual command)
     {
-        var aggregate = TryGet<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ManagingIndividual.Create();
+        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ManagingAccount.Create();
         aggregate.OnboardIndividual(command, _options.UtcNow());
+        return aggregate;
+    }
+
+    /// <summary>Opens the organisation's account under the id the edge minted. An account already holding the id (a redelivery, or a person's) adds nothing: the aggregate refuses, logged here as "no events".</summary>
+    private IAggregate Handle(CreateOrganisation command)
+    {
+        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ManagingAccount.Create();
+        aggregate.OnboardOrganisation(command, _options.UtcNow());
         return aggregate;
     }
 
     private IAggregate? Handle(SubmitFeedback command)
     {
-        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
+        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         aggregate.SubmitFeedback(command);
         return aggregate;
     }
 
     private IAggregate? Handle(PostSupportReply command)
     {
-        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
+        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         aggregate.PostSupportReply(command);
         return aggregate;
     }
@@ -220,14 +231,14 @@ public class Worker
     /// <summary>An administrator's own answer: the same stream and the same "no account → DLQ" as PostSupportReply (a human is waiting on it).</summary>
     private IAggregate? Handle(SubmitSupportReply command)
     {
-        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
+        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         aggregate.SubmitSupportReply(command);
         return aggregate;
     }
 
     private IAggregate? Handle(GenerateApiKey command)
     {
-        var aggregate = TryGet<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
+        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         if (aggregate is null)
         {
             _logger.LogInformation("GenerateApiKey for an unknown account — ignored");
@@ -242,7 +253,7 @@ public class Worker
     /// </summary>
     private IAggregate? Handle(CloseAccount command)
     {
-        var aggregate = TryGet<Domain.Aggregates.ManagingIndividual>(command.Metadata["$correlationId"]);
+        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         if (aggregate is null)
         {
             _logger.LogInformation("CloseAccount for an unknown account — ignored");
@@ -302,7 +313,7 @@ public class Worker
             _logger.LogInformation("ClaimRegistration for an unknown registration — ignored");
             return NoOp();
         }
-        var account = TryGet<Domain.Aggregates.ManagingIndividual>(command.TenantId);
+        var account = TryGet<Domain.Aggregates.ManagingAccount>(command.TenantId);
         if (account is null)
             _logger.LogError("ClaimRegistration for {Registration}: tenant account not found — the key hash cannot be recorded; the registration stays approved", SafeId(registration));
         registration.Claim(command, account, _options.UtcNow());

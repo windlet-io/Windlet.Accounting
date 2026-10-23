@@ -1,4 +1,5 @@
 ﻿using Domain.Aggregates.Entities;
+using Domain.Aggregates.ValueObjects;
 using Domain.Commands;
 using Domain.Events;
 using Domain.Services;
@@ -7,13 +8,15 @@ using Evento;
 namespace Domain.Aggregates;
 
 /// <summary>
-/// The account (tenant): onboarded once, holding at most ONE API key, its support thread, and closed for good. Every guard
-/// is a silent no-op: the edge refuses in words first, and what reaches here that cannot apply is not domain history.
+/// The account (tenant) of either kind of identity (behavioralstate/spec#123, decisions 1 and 5): a person's, keyed by their
+/// sign-in's subject, or an organisation's, keyed by the id the platform minted. Onboarded once, holding the legal entity its
+/// invoices name, at most ONE API key (a person's, in this slice), its support thread, and closed for good. Every guard is a
+/// silent no-op: the edge refuses in words first, and what reaches here that cannot apply is not domain history.
 /// </summary>
-public class ManagingIndividual : AggregateBase
+public class ManagingAccount : AggregateBase
 {
-    public override string AggregateId => _individualIdentity?.Id ?? string.Empty;
-    private IndividualIdentity? _individualIdentity;
+    public override string AggregateId => _identity?.Id ?? string.Empty;
+    private AccountIdentity? _identity;
     private string _email = string.Empty;
     private DateTime? _lastFeedbackApplies;
     private DateTime? _lastSupportReplyApplies;
@@ -21,9 +24,10 @@ public class ManagingIndividual : AggregateBase
     private const int FeedbackMaxLength = 4000;
     private const int CloseReasonMaxLength = 200;
 
-    public ManagingIndividual()
+    public ManagingAccount()
     {
         RegisterTransition<IndividualOnboardedV1>(Apply);
+        RegisterTransition<OrganisationOnboardedV1>(Apply);
         RegisterTransition<ApiKeyGeneratedV1>(Apply);
         RegisterTransition<FeedbackSubmittedV1>(Apply);
         RegisterTransition<SupportReplyPostedV1>(Apply);
@@ -31,20 +35,26 @@ public class ManagingIndividual : AggregateBase
         RegisterTransition<AccountClosedV1>(Apply);
     }
 
-    public static ManagingIndividual Create() => new();
+    public static ManagingAccount Create() => new();
 
     private void Apply(IndividualOnboardedV1 evt)
     {
-        _individualIdentity = new IndividualIdentity(evt.Metadata["$correlationId"], evt.Email, evt.OnboardedAt);
+        _identity = new AccountIdentity(evt.Metadata["$correlationId"], AccountKind.Individual, evt.Email, evt.OnboardedAt);
         _email = evt.Email ?? string.Empty;
+    }
+
+    private void Apply(OrganisationOnboardedV1 evt)
+    {
+        _identity = new AccountIdentity(evt.Metadata["$correlationId"], AccountKind.Organisation, null, evt.CreatedAt);
+        _identity.SetBillingIdentity(new BillingIdentity(evt.LegalName, evt.RegistrationNumber, evt.AddressLines, evt.Country, evt.BillingEmail), evt.CreatedAt);
     }
 
     private void Apply(ApiKeyGeneratedV1 evt)
     {
-        if (_individualIdentity == null) return;
+        if (_identity == null) return;
         if (CommandTime.AppliesOf(evt.Metadata) is { } applies)
-            _individualIdentity.SetApplies(applies);
-        _individualIdentity.SetApiKey(evt.Hash);
+            _identity.SetApplies(applies);
+        _identity.SetApiKey(evt.Hash);
     }
 
     // The support thread is append-only; the only state it carries is the instant of the last message in each direction,
@@ -54,14 +64,17 @@ public class ManagingIndividual : AggregateBase
     private void Apply(SupportReplyPostedV1 evt) => _lastSupportReplyApplies = CommandTime.AppliesOf(evt.Metadata) ?? _lastSupportReplyApplies;
     private void Apply(SupportReplyPostedV2 evt) => _lastSupportReplyApplies = CommandTime.AppliesOf(evt.Metadata) ?? _lastSupportReplyApplies;
 
-    // Closed is for good: the key goes with it, and nothing of the person's is recorded after it (no key, no message).
+    // Closed is for good: the key goes with it, and nothing of the account's is recorded after it (no key, no message).
     private void Apply(AccountClosedV1 evt)
     {
-        _individualIdentity?.ClearApiKey();
+        _identity?.ClearApiKey();
         _isClosed = true;
     }
 
-    /// <summary>Opens the account once: a redelivery, or a second sign-in, finds it open and adds nothing. An email that is not one is dropped; the account still opens.</summary>
+    /// <summary>A key is a person's in this slice: an organisation's own keys come with its roles (spec#123, decisions 2 and 3, slices 2 and 3).</summary>
+    private bool TakesKeys => _identity is { Kind: AccountKind.Individual } && !_isClosed;
+
+    /// <summary>Opens a person's account once: a redelivery, or a second sign-in, finds it open and adds nothing. An email that is not one is dropped; the account still opens.</summary>
     public void OnboardIndividual(OnboardIndividual cmd, DateTime utcNow)
     {
         Ensure.NotNull(cmd, nameof(cmd));
@@ -69,11 +82,39 @@ public class ManagingIndividual : AggregateBase
         Ensure.NotNull(cmd.Metadata["$correlationId"], "$correlationId");
         Ensure.NotNullOrEmpty(cmd.UserId, nameof(cmd.UserId));
 
-        if (_individualIdentity != null)
+        if (_identity != null)
             return;
 
         var applies = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         RaiseEvent(new IndividualOnboardedV1(Emails.Normalise(cmd.Email) ?? string.Empty, applies, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// Opens an organisation's account under the id the platform minted, with the creator as its owner and the legal entity its
+    /// invoices name. An account that already holds the id (a redelivery, or a person's) adds nothing: an organisation never takes
+    /// one over. An id that is not the platform's (not a lower-case UUID), a name that is not usable, no creator, or a billing
+    /// identity an invoice could not carry raises nothing.
+    /// </summary>
+    public void OnboardOrganisation(CreateOrganisation cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNull(cmd.Metadata["$correlationId"], "$correlationId");
+
+        if (_identity != null)
+            return;
+        if (!Organisations.IsCanonicalId(cmd.Metadata["$correlationId"]))
+            return;
+        if (string.IsNullOrWhiteSpace(cmd.TenantId))
+            return;
+        if (InputText.Sanitise(cmd.Name, Organisations.NameMaxLength) is not { } name)
+            return;
+        if (BillingIdentity.Normalise(cmd.LegalName, cmd.RegistrationNumber, cmd.AddressLines, cmd.Country, cmd.BillingEmail) is not { } billing)
+            return;
+
+        var applies = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        RaiseEvent(new OrganisationOnboardedV1(name, cmd.TenantId.Trim(), applies,
+            billing.LegalName, billing.RegistrationNumber, billing.AddressLines, billing.Country, billing.BillingEmail, cmd.Metadata));
     }
 
     public void SubmitFeedback(SubmitFeedback cmd)
@@ -83,7 +124,7 @@ public class ManagingIndividual : AggregateBase
         Ensure.NotNullOrEmpty(cmd.FeedbackId, nameof(cmd.FeedbackId));
         Ensure.NotNullOrEmpty(cmd.TenantId, nameof(cmd.TenantId));
 
-        if (_individualIdentity == null || _isClosed)
+        if (_identity == null || _isClosed)
             return;
 
         // Reject replayed/out-of-order commands: anything not strictly newer than the last feedback
@@ -106,7 +147,7 @@ public class ManagingIndividual : AggregateBase
         Ensure.NotNullOrEmpty(cmd.TenantId, nameof(cmd.TenantId));
 
         // A reply is addressed to an account: none, nothing to reply to; a closed one is not written to.
-        if (_individualIdentity == null || _isClosed)
+        if (_identity == null || _isClosed)
             return;
 
         // Reject replayed/out-of-order commands: anything not strictly newer than the last reply.
@@ -135,7 +176,7 @@ public class ManagingIndividual : AggregateBase
         Ensure.NotNullOrEmpty(cmd.ReplyId, nameof(cmd.ReplyId));
         Ensure.NotNullOrEmpty(cmd.TenantId, nameof(cmd.TenantId));
 
-        if (_individualIdentity == null || _isClosed)
+        if (_identity == null || _isClosed)
             return;
 
         if (string.IsNullOrWhiteSpace(cmd.AuthorId))
@@ -152,7 +193,11 @@ public class ManagingIndividual : AggregateBase
         RaiseEvent(new SupportReplyPostedV2(cmd.ReplyId, message, cmd.AuthorId.Trim(), InputText.Sanitise(cmd.AuthorEmail, Emails.MaxLength) ?? string.Empty, _email, cmd.Metadata));
     }
 
-    /// <summary>A key minted on the account page replaces the one the account held. A closed account takes none; a command stamped at or before the account's last change is a replay.</summary>
+    /// <summary>
+    /// A key minted on the account page replaces the one the account held. A closed account takes none, and an organisation
+    /// takes none in this slice (its keys are minted with role ids, slice 3); a command stamped at or before the account's last
+    /// change is a replay.
+    /// </summary>
     public void GenerateApiKey(GenerateApiKey cmd, DateTime utcNow)
     {
         Ensure.NotNull(cmd, nameof(cmd));
@@ -160,7 +205,7 @@ public class ManagingIndividual : AggregateBase
         Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
         Ensure.NotNullOrWhiteSpace(cmd.Hash, nameof(cmd.Hash));
 
-        if (_individualIdentity == null || _isClosed)
+        if (!TakesKeys)
             return;
 
         if (IsOldCommand(cmd, utcNow))
@@ -170,9 +215,9 @@ public class ManagingIndividual : AggregateBase
     }
 
     /// <summary>
-    /// Closes the account for good. The key goes with it, so the agent holding it stops working as soon as the projection
-    /// lands: a closed account must not keep acting. Closing twice raises nothing; there is no reopening, and a command
-    /// for an account that was never onboarded is a no-op like every other. No key comes after it either: neither
+    /// Closes the account for good, whichever kind it is. The key goes with it, so the agent holding it stops working as soon
+    /// as the projection lands: a closed account must not keep acting. Closing twice raises nothing; there is no reopening, and
+    /// a command for an account that was never onboarded is a no-op like every other. No key comes after it either: neither
     /// <see cref="GenerateApiKey"/> nor <see cref="RecordRegistrationKey"/> records one for a closed account (an agent's
     /// registration still completes, with nothing to redeem), and no message lands on it.
     /// </summary>
@@ -182,7 +227,7 @@ public class ManagingIndividual : AggregateBase
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
         Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
 
-        if (_individualIdentity == null || _isClosed)
+        if (_identity == null || _isClosed)
             return;
 
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
@@ -195,19 +240,19 @@ public class ManagingIndividual : AggregateBase
     /// a redelivered claim after a crash between the two saves raises nothing here and lets the registration
     /// step complete. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
     /// tenant): the claim command's own metadata is keyed on the REGISTRATION id, which a projection
-    /// must never see as a tenant. No account, or a closed one: silent no-op.
+    /// must never see as a tenant. No account, a closed one, or an organisation (this slice): silent no-op.
     /// </summary>
     public void RecordRegistrationKey(string keyHash, string keyLabel, IDictionary<string, string> claimMetadata, DateTime utcNow)
     {
         Ensure.NotNull(claimMetadata, nameof(claimMetadata));
-        if (_individualIdentity == null || _isClosed) return;
+        if (!TakesKeys) return;
         if (!CommandTime.IsSha256Hex(keyHash)) return;
-        if (string.Equals(_individualIdentity.ApiKey, keyHash, StringComparison.Ordinal)) return;
+        if (string.Equals(_identity!.ApiKey, keyHash, StringComparison.Ordinal)) return;
         var at = CommandTime.AppliesOf(claimMetadata) ?? utcNow;
         var metadata = new Dictionary<string, string>(claimMetadata)
         {
-            ["$correlationId"] = _individualIdentity.Id,
-            ["tenant-id"] = _individualIdentity.Id,
+            ["$correlationId"] = _identity.Id,
+            ["tenant-id"] = _identity.Id,
             ["$applies"] = at.ToString("O")
         };
         RaiseEvent(new ApiKeyGeneratedV1(keyHash, metadata, InputText.Sanitise(keyLabel, Registering.AgentLabelMaxLength) ?? string.Empty));
@@ -216,9 +261,9 @@ public class ManagingIndividual : AggregateBase
     /// <summary>A command stamped at or before the account's last change is a queue redelivery or an out-of-order replay.</summary>
     private bool IsOldCommand(Command cmd, DateTime utcNow)
     {
-        if (_individualIdentity == null)
+        if (_identity == null)
             return false;
         var applies = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
-        return applies <= _individualIdentity.Applies;
+        return applies <= _identity.Applies;
     }
 }
