@@ -1,0 +1,15 @@
+{
+  "id": "e5000000-0000-4000-8000-000000000041",
+  "time": "2026-10-23T10:00:00.000Z",
+  "type": "SetBillingIdentity",
+  "source": "accounting",
+  "dataSchema": "set-billing-identity/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "LegalName": "Ada Lovelace",
+    "AddressLines": [ "12 St James's Square", "London", "SW1Y 4JH" ],
+    "Country": "GB",
+    "BillingEmail": "ada@example.com"
+  }
+}

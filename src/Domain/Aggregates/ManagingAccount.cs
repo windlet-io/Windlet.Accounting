@@ -28,6 +28,7 @@ public class ManagingAccount : AggregateBase
     {
         RegisterTransition<IndividualOnboardedV1>(Apply);
         RegisterTransition<OrganisationOnboardedV1>(Apply);
+        RegisterTransition<BillingIdentitySetV1>(Apply);
         RegisterTransition<ApiKeyGeneratedV1>(Apply);
         RegisterTransition<FeedbackSubmittedV1>(Apply);
         RegisterTransition<SupportReplyPostedV1>(Apply);
@@ -48,6 +49,9 @@ public class ManagingAccount : AggregateBase
         _identity = new AccountIdentity(evt.Metadata["$correlationId"], AccountKind.Organisation, null, evt.CreatedAt);
         _identity.SetBillingIdentity(new BillingIdentity(evt.LegalName, evt.RegistrationNumber, evt.AddressLines, evt.Country, evt.BillingEmail), evt.CreatedAt);
     }
+
+    private void Apply(BillingIdentitySetV1 evt) =>
+        _identity?.SetBillingIdentity(new BillingIdentity(evt.LegalName, evt.RegistrationNumber, evt.AddressLines, evt.Country, evt.BillingEmail), evt.SetAt);
 
     private void Apply(ApiKeyGeneratedV1 evt)
     {
@@ -115,6 +119,30 @@ public class ManagingAccount : AggregateBase
         var applies = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         RaiseEvent(new OrganisationOnboardedV1(name, cmd.TenantId.Trim(), applies,
             billing.LegalName, billing.RegistrationNumber, billing.AddressLines, billing.Country, billing.BillingEmail, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// The legal entity the account's invoices name, on either kind of account, whole. The same identity again raises nothing;
+    /// one an invoice could not carry raises nothing; a closed account takes none; a command stamped at or before the account's
+    /// last change is a replay.
+    /// </summary>
+    public void SetBillingIdentity(SetBillingIdentity cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+
+        if (_identity == null || _isClosed)
+            return;
+        if (BillingIdentity.Normalise(cmd.LegalName, cmd.RegistrationNumber, cmd.AddressLines, cmd.Country, cmd.BillingEmail) is not { } billing)
+            return;
+        if (billing.Same(_identity.BillingIdentity))
+            return;
+        if (IsOldCommand(cmd, utcNow))
+            return;
+
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        RaiseEvent(new BillingIdentitySetV1(billing.LegalName, billing.RegistrationNumber, billing.AddressLines, billing.Country, billing.BillingEmail, at, cmd.Metadata));
     }
 
     public void SubmitFeedback(SubmitFeedback cmd)

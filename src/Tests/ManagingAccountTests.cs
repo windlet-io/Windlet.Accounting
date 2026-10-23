@@ -42,6 +42,8 @@ public class ManagingAccountTests
 
     private void CreateOrganisation(Dictionary<string, dynamic?>? edits = null, DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/create-organisation.json", edits ?? [], at ?? CreatedAt));
+    private void SetBilling(DateTime? at = null, Dictionary<string, dynamic?>? edits = null) =>
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/set-billing-identity.json", edits ?? [], at ?? OnboardedAt.AddHours(2)));
 
     private List<Evento.Event> AccountEvents => _repo.EventStore.TryGetValue(TenantId, out var e) ? e : [];
     private List<Evento.Event> OrganisationEvents => _repo.EventStore.TryGetValue(OrganisationId, out var e) ? e : [];
@@ -461,6 +463,106 @@ public class ManagingAccountTests
 
         Assert.That(OrganisationEvents.Select(e => e.GetType().Name), Is.EqualTo(new[] { nameof(OrganisationOnboardedV1), nameof(AccountClosedV1) }));
         Assert.That(((AccountClosedV1)OrganisationEvents.Last()).ClosedAt, Is.EqualTo(CreatedAt.AddDays(1)));
+    }
+
+    // ── The billing identity: the entity the invoices name, on either kind of account, set whole and changed whole ──
+
+    [Test]
+    public void Given_OnboardedIndividual_When_SetBillingIdentity_Then_BillingIdentitySet_Whole_And_Normalised()
+    {
+        Onboard();
+        SetBilling();
+
+        var evt = Of<BillingIdentitySetV1>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(evt.LegalName, Is.EqualTo("Ada Lovelace"), "a sole trader is invoiced too");
+            Assert.That(evt.RegistrationNumber, Is.Null);
+            Assert.That(evt.AddressLines, Is.EqualTo(new[] { "12 St James's Square", "London", "SW1Y 4JH" }));
+            Assert.That(evt.Country, Is.EqualTo("GB"));
+            Assert.That(evt.BillingEmail, Is.EqualTo("ada@example.com"));
+            Assert.That(evt.SetAt, Is.EqualTo(OnboardedAt.AddHours(2)), "the envelope's time, as every account change");
+            Assert.That(evt.Metadata["$correlationId"], Is.EqualTo(TenantId));
+            Assert.That(evt.Metadata["tenant-id"], Is.EqualTo(TenantId));
+        });
+    }
+
+    [Test]
+    public void Given_A_Billing_Identity_When_Set_Again_The_Same_Then_Nothing_And_When_Changed_Then_A_New_Whole_One()
+    {
+        Onboard();
+        SetBilling();
+        SetBilling(at: OnboardedAt.AddHours(3));
+        SetBilling(at: OnboardedAt.AddHours(3), edits: new Dictionary<string, dynamic?> { ["Country"] = "gb", ["BillingEmail"] = "ADA@example.com" });
+        Assert.That(Of<BillingIdentitySetV1>(), Has.Count.EqualTo(1), "the same decisions again, however they are written, raise nothing");
+
+        SetBilling(at: OnboardedAt.AddHours(4), edits: new Dictionary<string, dynamic?> { ["LegalName"] = "Lovelace Analytics Ltd", ["RegistrationNumber"] = "GB987654321" });
+        var changed = Of<BillingIdentitySetV1>().Last();
+        Assert.That(Of<BillingIdentitySetV1>(), Has.Count.EqualTo(2));
+        Assert.That((changed.LegalName, changed.RegistrationNumber, changed.Country), Is.EqualTo(("Lovelace Analytics Ltd", "GB987654321", "GB")), "the whole identity as it stands from here");
+    }
+
+    [Test]
+    public void Given_A_Billing_Identity_When_The_Command_Is_Replayed_Or_Old_Then_Nothing()
+    {
+        Onboard();
+        SetBilling(at: OnboardedAt.AddHours(2));
+        SetBilling(at: OnboardedAt.AddHours(2), edits: new Dictionary<string, dynamic?> { ["LegalName"] = "Replayed Ltd" });
+        SetBilling(at: OnboardedAt.AddHours(1), edits: new Dictionary<string, dynamic?> { ["LegalName"] = "Older Ltd" });
+        Assert.That(Of<BillingIdentitySetV1>().Select(e => e.LegalName), Is.EqualTo(new[] { "Ada Lovelace" }));
+
+        // Every account change advances its clock: a key stamped before the billing identity was set is a replay too.
+        GenerateKey(at: OnboardedAt.AddHours(1));
+        Assert.That(Of<ApiKeyGeneratedV1>(), Is.Empty);
+        GenerateKey(at: OnboardedAt.AddHours(3));
+        Assert.That(Of<ApiKeyGeneratedV1>(), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void Given_An_Account_When_SetBillingIdentity_An_Invoice_Could_Not_Carry_Then_Nothing()
+    {
+        Onboard();
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["LegalName"] = "   " });
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string>() });
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["Country"] = "United Kingdom" });
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["BillingEmail"] = "ada" });
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["LegalName"] = new string('a', 201) });
+        Assert.That(Of<BillingIdentitySetV1>(), Is.Empty);
+    }
+
+    [Test]
+    public void Given_NoAccount_Or_A_Closed_One_When_SetBillingIdentity_Then_Nothing_And_The_Message_Is_Acked()
+    {
+        Assert.DoesNotThrow(() => SetBilling());
+        Assert.That(_repo.EventStore, Is.Empty);
+
+        Onboard();
+        Close();
+        SetBilling(at: ClosedAt.AddMinutes(1));
+        Assert.That(AccountEvents.Last(), Is.TypeOf<AccountClosedV1>(), "a closed account takes no billing identity");
+    }
+
+    [Test]
+    public void Given_An_Organisation_When_SetBillingIdentity_Then_It_Changes_The_One_It_Was_Created_With()
+    {
+        CreateOrganisation();
+        var asCreated = new Dictionary<string, dynamic?>
+        {
+            ["TenantId"] = OrganisationId, ["LegalName"] = "Acme Robotics Ltd", ["RegistrationNumber"] = "GB123456789",
+            ["AddressLines"] = new List<string> { "1 Foundry Lane", "Sheffield", "S1 2AB" }, ["Country"] = "GB", ["BillingEmail"] = "invoices@acme.example"
+        };
+        SetBilling(at: CreatedAt.AddHours(1), edits: asCreated);
+        Assert.That(OfOrganisation<BillingIdentitySetV1>(), Is.Empty, "the identity it was created with, again: nothing");
+
+        var moved = new Dictionary<string, dynamic?>(asCreated) { ["AddressLines"] = new List<string> { "2 Foundry Lane", "Sheffield", "S1 2AB" }, ["BillingEmail"] = "accounts@acme.example" };
+        SetBilling(at: CreatedAt.AddHours(2), edits: moved);
+        var evt = OfOrganisation<BillingIdentitySetV1>().Single();
+        Assert.That((evt.LegalName, evt.AddressLines[0], evt.BillingEmail), Is.EqualTo(("Acme Robotics Ltd", "2 Foundry Lane", "accounts@acme.example")));
+
+        var rebuilt = _repo.GetById<Domain.Aggregates.ManagingAccount>(OrganisationId);
+        Assert.That(rebuilt.AggregateId, Is.EqualTo(OrganisationId));
+        SetBilling(at: CreatedAt.AddHours(3), edits: moved);
+        Assert.That(OfOrganisation<BillingIdentitySetV1>(), Has.Count.EqualTo(1), "rebuilt from the stream, the changed identity is the one that stands");
     }
 
     [Test]

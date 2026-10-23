@@ -73,6 +73,9 @@ public class Worker
                 case CreateOrganisation createOrganisation:
                     aggregate = Handle(createOrganisation);
                     break;
+                case SetBillingIdentity setBillingIdentity:
+                    aggregate = Handle(setBillingIdentity);
+                    break;
                 case GenerateApiKey generateApiKey:
                     aggregate = Handle(generateApiKey);
                     break;
@@ -233,6 +236,19 @@ public class Worker
     {
         var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         aggregate.SubmitSupportReply(command);
+        return aggregate;
+    }
+
+    /// <summary>An unknown account is logged and ACKed: the page shows no billing identity and the person sets it again once their account exists.</summary>
+    private IAggregate? Handle(SetBillingIdentity command)
+    {
+        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
+        if (aggregate is null)
+        {
+            _logger.LogInformation("SetBillingIdentity for an unknown account — ignored");
+            return NoOp();
+        }
+        aggregate.SetBillingIdentity(command, _options.UtcNow());
         return aggregate;
     }
 
