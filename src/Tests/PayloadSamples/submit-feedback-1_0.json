@@ -1,0 +1,14 @@
+{
+  "id": "f1e2d3c4-5678-4321-9abc-def012345680",
+  "time": "2025-05-01T10:48:50.841Z",
+  "type": "SubmitFeedback",
+  "source": "accounting",
+  "dataSchema": "submit-feedback/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "FeedbackId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "TenantId": "CORR-PORT-001",
+    "Message": "Love the AI analysts — could the chart support comparing two symbols?",
+    "Page": "/tenants/CORR-PORT-001/feeds/NASDAQ:MSFT"
+  }
+}

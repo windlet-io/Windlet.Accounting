@@ -1,0 +1,14 @@
+{
+  "id": "d4e5f6a7-0007-1234-abcd-000000000007",
+  "time": "2025-05-01T10:48:50.841Z",
+  "type": "CancelPaidPlan",
+  "source": "accounting",
+  "dataSchema": "cancel-paid-plan/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "REQ-CANCEL-001",
+    "UserId": "CORR-PORT-001",
+    "StripeCustomerId": "cus_test_cancel_001",
+    "Reason": "customer_requested"
+  }
+}

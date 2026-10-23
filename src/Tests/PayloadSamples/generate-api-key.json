@@ -1,0 +1,12 @@
+{
+  "id": "b2c3d4e5-0002-2345-bcde-000000000002",
+  "time": "2025-05-01T12:00:00.000Z",
+  "type": "GenerateApiKey",
+  "source": "accounting",
+  "dataSchema": "generate-api-key/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "Hash": "abc123XYZ-hash-value"
+  }
+}

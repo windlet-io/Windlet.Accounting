@@ -1,0 +1,11 @@
+{
+  "id": "c1d2e3f4-5678-1234-9abc-def012345678",
+  "time": "2025-05-01T10:48:50.841Z",
+  "type": "ConfigureLicensing",
+  "source": "accounting",
+  "dataSchema": "configure-licensing/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "PLATFORM-001"
+  }
+}

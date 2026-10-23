@@ -1,0 +1,12 @@
+{
+  "id": "c1000000-0000-4000-8000-0000000000a1",
+  "time": "2026-10-11T10:10:00.000Z",
+  "type": "RequestAdminRegistration",
+  "source": "accounting",
+  "dataSchema": "request-admin-registration/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "7a1c9e2d-5b3f-4a8c-9d6e-1f2a3b4c5d6e",
+    "AgentLabel": "Claude Code on the admin laptop"
+  }
+}

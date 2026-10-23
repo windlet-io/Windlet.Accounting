@@ -1,0 +1,14 @@
+{
+  "id": "c1000000-0000-4000-8000-000000000013",
+  "time": "2026-09-13T10:13:00.000Z",
+  "type": "ClaimRegistration",
+  "source": "accounting",
+  "dataSchema": "claim-registration/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "9d2f7b1e-3c4a-4e5f-8a6b-7c8d9e0f1a2b",
+    "TenantId": "CORR-PORT-001",
+    "KeyHash": "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+    "KeyLabel": "Claude Desktop on Riccardo's laptop"
+  }
+}

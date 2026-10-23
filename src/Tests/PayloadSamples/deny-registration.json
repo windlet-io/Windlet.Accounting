@@ -1,0 +1,14 @@
+{
+  "id": "c1000000-0000-4000-8000-000000000012",
+  "time": "2026-09-13T10:12:00.000Z",
+  "type": "DenyRegistration",
+  "source": "accounting",
+  "dataSchema": "deny-registration/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "9d2f7b1e-3c4a-4e5f-8a6b-7c8d9e0f1a2b",
+    "TenantId": "CORR-PORT-001",
+    "UserCode": "CDFGHJKM",
+    "Reason": "Not my agent.\nAsked nobody."
+  }
+}

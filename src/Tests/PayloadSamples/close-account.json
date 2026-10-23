@@ -1,0 +1,12 @@
+{
+  "id": "c1000000-0000-4000-8000-000000000031",
+  "time": "2025-05-01T12:30:00.000Z",
+  "type": "CloseAccount",
+  "source": "accounting",
+  "dataSchema": "close-account/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "Reason": "Closed by its owner"
+  }
+}

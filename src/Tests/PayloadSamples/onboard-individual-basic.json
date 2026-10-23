@@ -1,0 +1,13 @@
+{
+  "id": "793b9470-0f85-4328-a655-b669b26514e7",
+  "time": "2025-05-01T10:48:50.841Z",
+  "type": "OnboardIndividual",
+  "source": "accounting",
+  "dataSchema": "onboard-individual/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "UserId": "CORR-PORT-001",
+    "License": "ActiveTrader",
+    "BillingInterval": "Monthly"
+  }
+}

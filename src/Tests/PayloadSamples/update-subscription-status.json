@@ -1,0 +1,13 @@
+{
+  "id": "d4e5f6a7-0006-1234-abcd-000000000006",
+  "time": "2025-05-01T10:48:50.841Z",
+  "type": "UpdateSubscriptionStatus",
+  "source": "accounting",
+  "dataSchema": "update-subscription-status/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "REQ-SUB-001",
+    "UserId": "CORR-PORT-001",
+    "SubscriptionCancelAtPeriodEnd": true
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "e5f6a7b8-9012-3456-def0-123456789012",
+  "time": "2025-05-01T10:48:50.841Z",
+  "type": "ConfigureIndividual",
+  "source": "accounting",
+  "dataSchema": "configure-individual/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "UserId": "CORR-PORT-001",
+    "License": "ActiveTrader",
+    "BillingInterval": "Yearly",
+    "StripeCustomerId": "cus_test_pro_yearly_001"
+  }
+}

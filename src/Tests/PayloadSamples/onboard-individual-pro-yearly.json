@@ -1,0 +1,13 @@
+{
+  "id": "d4e5f6a7-8901-2345-cdef-012345678901",
+  "time": "2025-05-01T10:48:50.841Z",
+  "type": "OnboardIndividual",
+  "source": "accounting",
+  "dataSchema": "onboard-individual/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "UserId": "CORR-PORT-001",
+    "License": "Pro",
+    "BillingInterval": "Yearly"
+  }
+}

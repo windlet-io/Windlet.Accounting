@@ -1,0 +1,12 @@
+{
+  "id": "c1000000-0000-4000-8000-0000000000a5",
+  "time": "2026-10-11T10:20:00.000Z",
+  "type": "RevokeAdminKey",
+  "source": "accounting",
+  "dataSchema": "revoke-admin-key/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "9a1b2c3d-0000-4000-8000-00000000ad01",
+    "AdminId": "9a1b2c3d-0000-4000-8000-00000000ad01"
+  }
+}

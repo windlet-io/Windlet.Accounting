@@ -1,0 +1,13 @@
+{
+  "id": "b2c3d4e5-0010-2345-bcde-000000000041",
+  "time": "2025-05-01T12:41:00.000Z",
+  "type": "SetModelProviderKey",
+  "source": "accounting",
+  "dataSchema": "set-model-provider-key/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "Provider": "openai",
+    "ApiKey": "sk-test-0123456789abcdefWXYZ"
+  }
+}
