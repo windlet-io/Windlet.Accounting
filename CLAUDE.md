@@ -22,6 +22,6 @@ run it is [`README.md`](README.md). In short:
 - No secret in any file: the store and the broker come from the environment or from the placeholders in
   `appsettings.Development.json`; a key is a hash on the stream, never the key; a registration id never reaches a log.
   No release and no version bump unasked.
-- Windlet bills by usage, from the market's events: no plan, licence or subscription comes back onto an account.
-  What is not in this slice of spec#123 (the roles and the permission catalogue, `Collaborating` and the invitations, an
-  organisation's own keys) is added when its slice comes, not before.
+- Windlet bills by usage, from the market's events: no plan, licence or subscription comes back onto an account. An
+  organisation takes no key and has no people here; what gives it either (the roles and the permission catalogue,
+  `Collaborating` and the invitations, its own keys) follows spec#123's decisions, never a guess.

@@ -35,7 +35,7 @@ KurrentDB
 | `ManagingAccount` (the person's id, or the organisation's) | `onboard-individual` | the platform, on first sign-in | `IndividualOnboardedV1` |
 | | `create-organisation` | the person, signed in, on their own route | `OrganisationOnboardedV1` |
 | | `set-billing-identity` | the person, signed in | `BillingIdentitySetV1` |
-| | `generate-api-key` | the person, signed in (a person's account only, in this slice) | `ApiKeyGeneratedV1` |
+| | `generate-api-key` | the person, signed in (a person's account only) | `ApiKeyGeneratedV1` |
 | | `submit-feedback` | the account | `FeedbackSubmittedV1` |
 | | `post-support-reply`, `submit-support-reply` | the platform; an administrator | `SupportReplyPostedV1`, `SupportReplyPostedV2` |
 | | `close-account` | the person, signed in | `AccountClosedV1` |
@@ -53,7 +53,7 @@ change, and a command stamped at or before it is a redelivery or an out-of-order
 **The billing identity** (legal name, registration or VAT number, address lines, country, billing email) is what an
 invoice names: an organisation is created with one, a person (a sole trader) may set one, either changes it whole.
 **Keys**: an account holds at most one agent key, minted on the account page or claimed by an approved agent, replaced by
-the next; an organisation takes none in this slice (its keys come with its roles, spec#123 slices 2 and 3). **Closing** is for
+the next; an organisation takes none (spec#123 decision 2 gives it keys of its own, minted with role ids). **Closing** is for
 good, for either kind: the key goes with it, nothing lands on the stream after it.
 
 ## Run it

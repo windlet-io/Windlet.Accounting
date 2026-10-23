@@ -3,7 +3,7 @@ namespace Domain.Events;
 /// <summary>
 /// An organisation's ACCOUNT is opened (behavioralstate/spec#123, decision 1), keyed by the id the platform minted: a tenant of
 /// its own, with its name, the person who created it as its owner, and the legal entity its invoices name. Its people come
-/// beside it on the same stream id (Collaborating, a later slice). Modelled on Sudio's WorkspaceOnboardedV1 without the
+/// beside it on the same stream id (Collaborating, as Sudio's). Modelled on Sudio's WorkspaceOnboardedV1 without the
 /// licence: Windlet bills by usage. The constructor's parameters mirror the properties, name for name: the store rebuilds an
 /// event through its constructor.
 /// </summary>

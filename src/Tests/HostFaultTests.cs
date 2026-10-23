@@ -5,8 +5,8 @@ using NUnit.Framework;
 
 namespace Tests;
 
-// The consumer dead-letters a message only when the MESSAGE is at fault; a host that cannot run its own code stops and
-// leaves the message queued (2026-10-23: an order was lost to the DLQ because an SDK update swapped a runtime file).
+// The consumer dead-letters a message only when the MESSAGE is at fault; a host that cannot run its own code (an SDK
+// update swapping a runtime file under it) stops and leaves the message queued.
 [TestFixture]
 public class HostFaultTests
 {

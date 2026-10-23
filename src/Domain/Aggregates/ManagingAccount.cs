@@ -10,7 +10,7 @@ namespace Domain.Aggregates;
 /// <summary>
 /// The account (tenant) of either kind of identity (behavioralstate/spec#123, decisions 1 and 5): a person's, keyed by their
 /// sign-in's subject, or an organisation's, keyed by the id the platform minted. Onboarded once, holding the legal entity its
-/// invoices name, at most ONE API key (a person's, in this slice), its support thread, and closed for good. Every guard is a
+/// invoices name, at most ONE API key (a person's: an organisation takes none here), its support thread, and closed for good. Every guard is a
 /// silent no-op: the edge refuses in words first, and what reaches here that cannot apply is not domain history.
 /// </summary>
 public class ManagingAccount : AggregateBase
@@ -75,7 +75,7 @@ public class ManagingAccount : AggregateBase
         _isClosed = true;
     }
 
-    /// <summary>A key is a person's in this slice: an organisation's own keys come with its roles (spec#123, decisions 2 and 3, slices 2 and 3).</summary>
+    /// <summary>A key is a person's: an organisation takes none through these commands (spec#123 decision 2 gives it keys of its own, minted with role ids).</summary>
     private bool TakesKeys => _identity is { Kind: AccountKind.Individual } && !_isClosed;
 
     /// <summary>Opens a person's account once: a redelivery, or a second sign-in, finds it open and adds nothing. An email that is not one is dropped; the account still opens.</summary>
@@ -223,7 +223,7 @@ public class ManagingAccount : AggregateBase
 
     /// <summary>
     /// A key minted on the account page replaces the one the account held. A closed account takes none, and an organisation
-    /// takes none in this slice (its keys are minted with role ids, slice 3); a command stamped at or before the account's last
+    /// takes none (its own keys are minted with role ids, spec#123 decision 2); a command stamped at or before the account's last
     /// change is a replay.
     /// </summary>
     public void GenerateApiKey(GenerateApiKey cmd, DateTime utcNow)
@@ -268,7 +268,7 @@ public class ManagingAccount : AggregateBase
     /// a redelivered claim after a crash between the two saves raises nothing here and lets the registration
     /// step complete. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
     /// tenant): the claim command's own metadata is keyed on the REGISTRATION id, which a projection
-    /// must never see as a tenant. No account, a closed one, or an organisation (this slice): silent no-op.
+    /// must never see as a tenant. No account, a closed one, or an organisation: silent no-op.
     /// </summary>
     public void RecordRegistrationKey(string keyHash, string keyLabel, IDictionary<string, string> claimMetadata, DateTime utcNow)
     {
