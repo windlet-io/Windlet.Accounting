@@ -1,2 +1,85 @@
 # Windlet.Accounting
-Manage identities and plans
+
+The accounting component of **Windlet**, the platform of Amarcode-Studios that sells GPU workloads by the second
+(behavioralstate/spec#55): who holds an account, what their invoice names, which agent key opens it, and when it closed.
+An identity is a **person** or an **organisation** (spec#123): a person's account is keyed by their sign-in's subject, an
+organisation is a tenant of its own, keyed by an id the platform mints, with the person who created it as its owner and the
+legal entity its invoices name. The word is organisation, never workspace. Windlet bills by usage, from the market's events,
+so nothing of a plan lives here.
+
+Started on 2026-10-23 from a copy of DotQuant's accounting component and carved to what Windlet keeps: an Evento
+event-sourced domain behind a RabbitMQ consumer, driven by commands as CloudEvents that [Windlet.Api](../Windlet.Api) has
+already validated and gated, with the same JSON schema per command (`x-scope`, and `x-sender: person` where only the
+signed-in person sends it) validated here again before anything is mapped. Every guard in an aggregate is a silent no-op:
+the edge refuses in words first, and what cannot apply is not domain history.
+
+```text
+Windlet.Api (the edge: the schema, the two gates, the principal)  ──►  RabbitMQ  sbq-windlet-accounting
+        │  a CloudEvent per command: dataschema <command>/1.0, source accounting, time = $applies
+        ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│ Host      the consumer: the queue, the store's client, host faults     │
+│ Adapter   the schema catalogue (Schemas/<command>/1.0/schema.json),    │
+│           a mapper per command, the Worker that loads, acts and saves  │
+│ Domain    the aggregates, their commands and events, the services      │
+│ Tests     NUnit over the Worker with an in-memory repository           │
+└────────────────────────────────────────────────────────────────────────┘
+        ▼  events on the account's stream (category Accounting), read by the projections the API serves
+KurrentDB
+```
+
+## The aggregates and their commands
+
+| Aggregate (stream key) | Command | Who sends it | Records |
+|---|---|---|---|
+| `ManagingAccount` (the person's id, or the organisation's) | `onboard-individual` | the platform, on first sign-in | `IndividualOnboardedV1` |
+| | `create-organisation` | the person, signed in, on their own route | `OrganisationOnboardedV1` |
+| | `set-billing-identity` | the person, signed in | `BillingIdentitySetV1` |
+| | `generate-api-key` | the person, signed in (a person's account only, in this slice) | `ApiKeyGeneratedV1` |
+| | `submit-feedback` | the account | `FeedbackSubmittedV1` |
+| | `post-support-reply`, `submit-support-reply` | the platform; an administrator | `SupportReplyPostedV1`, `SupportReplyPostedV2` |
+| | `close-account` | the person, signed in | `AccountClosedV1` |
+| `Registering` (the registration id, the agent's device code) | `request-registration`, `claim-registration` | the platform's device and token endpoints | `RegistrationRequestedV1`, `RegistrationClaimedV1` (and `ApiKeyGeneratedV1` on the account) |
+| | `approve-registration`, `deny-registration` | the person, signed in | `RegistrationApprovedV1`, `RegistrationDeniedV1` |
+| `AdminRegistering` (the registration id) | `request-admin-registration`, `claim-admin-registration` | the platform's admin endpoints | `AdminRegistrationRequestedV1`, `AdminRegistrationClaimedV1` |
+| | `approve-admin-registration`, `deny-admin-registration` | an administrator, signed in | `AdminRegistrationApprovedV1`, `AdminRegistrationDeniedV1` |
+| `Administering` (the administrator's id) | `revoke-admin-key` | the administrator, or the platform | `AdminKeyIssuedV1` (from a claim), `AdminKeyRevokedV1` |
+
+Each command's schema is under `src/Adapter/Schemas/<command>/1.0/schema.json`, in the shape of the API's catalogue; its
+`x-scope` (`platform`, `tenant`, `admin`) and `x-sender` are the edge's gates, and the Worker refuses a payload the schema
+does not allow before any mapper sees it. A command's `time` is its `$applies`: the account keeps the instant of its last
+change, and a command stamped at or before it is a redelivery or an out-of-order replay and changes nothing.
+
+**The billing identity** (legal name, registration or VAT number, address lines, country, billing email) is what an
+invoice names: an organisation is created with one, a person (a sole trader) may set one, either changes it whole.
+**Keys**: an account holds at most one agent key, minted on the account page or claimed by an approved agent, replaced by
+the next; an organisation takes none in this slice (its keys come with its roles, spec#123 slices 2 and 3). **Closing** is for
+good, for either kind: the key goes with it, nothing lands on the stream after it.
+
+## Run it
+
+```bash
+cd src
+dotnet build Windlet.Accounting.slnx
+dotnet test Windlet.Accounting.slnx
+```
+
+The tests need nothing: they drive the Worker with an in-memory repository that rebuilds every aggregate from its stream.
+The host needs a KurrentDB and a RabbitMQ; `appsettings.Development.json` points at local ones (`EVENTSTORE_LINK`,
+`BUS_LINK`), and production gets every value from the environment under the same names (`QUEUE_NAME`, `EVENT_CATEGORY`,
+`REGISTRATION_TTL_MINUTES`, the store's certificate when it has one). No secret is ever committed.
+
+```bash
+dotnet run --project Host          # consumes sbq-windlet-accounting
+```
+
+The local gate, the one CI runs: build and test in Release, ending in `GATE GREEN`:
+
+```bash
+pwsh scripts/gate.ps1        # or scripts/gate.sh
+```
+
+## How it is built and shipped
+
+[`SDLC.md`](SDLC.md) is the one place the lifecycle is written down: every change on `main` after the local gate and the
+review, no pull request. [`CLAUDE.md`](CLAUDE.md) is the assistant's reading of it.
