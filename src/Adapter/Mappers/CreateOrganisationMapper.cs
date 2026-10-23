@@ -9,8 +9,8 @@ namespace Adapter.Mappers;
 
 /// <summary>
 /// The organisation's id is the command's CorrelationId, minted by the edge: the stream is keyed on it in its canonical lower
-/// case, and tenant-id is the organisation's own partition, whatever route the command came in on (the creator's). An id that
-/// is not a UUID is passed through as it came for the aggregate to refuse.
+/// case, and tenant-id is the organisation's own partition, whatever route the command came in on (the creator's). An id the
+/// edge did not mint (missing, or not a UUID) is the message's fault, refused by name: there is no stream to put it on.
 /// </summary>
 public class CreateOrganisationMapper
 {
@@ -29,7 +29,8 @@ public class CreateOrganisationMapper
         var cmd = JsonSerializer.Deserialize<CreateOrganisation>(request.Data.ToString()!)
             ?? throw new ArgumentException($"'{nameof(CreateOrganisationMapper)}' could not deserialize the payload");
 
-        var organisationId = Organisations.CanonicalId(cmd.CorrelationId) ?? cmd.CorrelationId;
+        var organisationId = Organisations.CanonicalId(cmd.CorrelationId)
+            ?? throw new ArgumentException($"'{nameof(CreateOrganisationMapper)}' refused the payload: CorrelationId must be the organisation's id the platform minted, a UUID; send the command through the edge, which writes it");
         cmd.Metadata = new Dictionary<string, string>
         {
             {"$correlationId", organisationId},

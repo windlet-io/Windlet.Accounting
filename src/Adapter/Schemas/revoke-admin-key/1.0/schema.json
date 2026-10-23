@@ -4,8 +4,8 @@
   "description": "Ends an administrator's agent key: whoever holds it is refused from the next call. On the admin lane an administrator revokes their OWN key (the edge sets CorrelationId and AdminId to them); the platform credential may revoke anybody's. A new agent registers again afterwards. Produces: AdminKeyRevokedV1.",
   "type": "object",
   "properties": {
-    "CorrelationId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The administrator's id." },
-    "AdminId": { "type": "string", "minLength": 1, "maxLength": 128 }
+    "CorrelationId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The administrator's id." },
+    "AdminId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128 }
   },
   "required": ["CorrelationId", "AdminId"],
   "additionalProperties": false,

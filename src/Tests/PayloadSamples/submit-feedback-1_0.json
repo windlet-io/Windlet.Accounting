@@ -8,7 +8,7 @@
   "data": {
     "FeedbackId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
     "TenantId": "CORR-PORT-001",
-    "Message": "Love the AI analysts — could the chart support comparing two symbols?",
-    "Page": "/tenants/CORR-PORT-001/feeds/NASDAQ:MSFT"
+    "Message": "Could the usage page show the seconds each job ran, not only the total?",
+    "Page": "/tenants/CORR-PORT-001/usage"
   }
 }

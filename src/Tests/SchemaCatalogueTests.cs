@@ -120,6 +120,32 @@ public class SchemaCatalogueTests
     }
 
     [Test]
+    public void Blank_text_and_an_email_that_is_not_one_are_refused_by_the_schema_by_name_never_dropped_in_silence()
+    {
+        // What the aggregates would drop silently, the schema refuses first, naming the field: the person gets the 400, not a created
+        // organisation that was never written.
+        var catalogue = SchemaCatalogue.FromDirectory();
+        var refused = new (string sample, string field, dynamic? value)[]
+        {
+            ("create-organisation", "Name", "   "), ("create-organisation", "LegalName", "   "), ("create-organisation", "TenantId", "  "),
+            ("create-organisation", "AddressLines", new List<string> { "  " }), ("create-organisation", "BillingEmail", "invoices at acme"),
+            ("create-organisation", "RegistrationNumber", " "), ("create-organisation", "Country", "GBR"),
+            ("set-billing-identity", "LegalName", " "), ("set-billing-identity", "BillingEmail", "ada"), ("set-billing-identity", "AddressLines", new List<string>()),
+            ("submit-feedback-1_0", "Message", "   "), ("post-support-reply-1_0", "Message", " "), ("submit-support-reply", "AuthorId", " "),
+            ("request-registration", "AgentLabel", "     "), ("claim-registration", "KeyLabel", " "), ("close-account", "TenantId", " "),
+        };
+        Assert.Multiple(() =>
+        {
+            foreach (var (sample, field, value) in refused)
+            {
+                var request = Helpers.BuildCloudRequest($"./PayloadSamples/{sample}.json", new Dictionary<string, dynamic?> { [field] = value }, DateTime.UtcNow);
+                var refusal = catalogue.Validate(request.DataSchema.ToString(), request.Data.ToString()!);
+                Assert.That(refusal, Is.Not.Null.And.Contain(field), $"{sample}: {field} = '{value}'");
+            }
+        });
+    }
+
+    [Test]
     public void A_schema_the_catalogue_does_not_hold_is_the_mappers_refusal_not_the_catalogues()
     {
         var catalogue = SchemaCatalogue.FromDirectory();

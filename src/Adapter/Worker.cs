@@ -201,7 +201,19 @@ public class Worker
             var instance = Activator.CreateInstance(mapper);
             var schemaField = mapper?.GetProperty("Schema")?.GetValue(instance)?.ToString();
             var methodInfo = mapper!.GetMethod("Map");
-            Command func(CloudEventRequest request) => (Command)methodInfo!.Invoke(instance, new object[] { request })!;
+            // A mapper's refusal is thrown as it was made, naming the field: not wrapped by the reflection that called it.
+            Command func(CloudEventRequest request)
+            {
+                try
+                {
+                    return (Command)methodInfo!.Invoke(instance, new object[] { request })!;
+                }
+                catch (System.Reflection.TargetInvocationException e) when (e.InnerException is not null)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+                    throw;
+                }
+            }
             deserialisers.Add(schemaField!, func);
         }
         return deserialisers;

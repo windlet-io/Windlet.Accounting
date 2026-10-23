@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" },
-    "AdminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "AdminId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128 },
     "UserCode": { "type": "string", "pattern": "^[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}[ -]?[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}$" },
     "Reason": { "type": ["string", "null"], "maxLength": 500 }
   },

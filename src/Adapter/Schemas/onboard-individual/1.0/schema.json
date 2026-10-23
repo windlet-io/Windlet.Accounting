@@ -4,7 +4,7 @@
   "description": "Opens the account for a person on their first sign-in: sent by the platform for the person, with the email their sign-in verified when it could be read. Onboarding an account that exists does nothing. Produces: IndividualOnboardedV1.",
   "type": "object",
   "properties": {
-    "UserId": { "type": "string", "minLength": 3, "maxLength": 256, "description": "The sign-in's subject: the account id." },
+    "UserId": { "type": "string", "pattern": "\\S", "minLength": 3, "maxLength": 256, "description": "The sign-in's subject: the account id." },
     "Email": { "type": ["string", "null"], "maxLength": 256 }
   },
   "required": ["UserId"],

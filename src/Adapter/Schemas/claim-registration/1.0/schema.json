@@ -5,9 +5,9 @@
   "type": "object",
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "The registration id." },
-    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The account the key is issued for: the approver." },
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account the key is issued for: the approver." },
     "KeyHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "KeyLabel": { "type": "string", "minLength": 1, "maxLength": 80 }
+    "KeyLabel": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 80 }
   },
   "required": ["CorrelationId", "TenantId", "KeyHash", "KeyLabel"],
   "additionalProperties": false,

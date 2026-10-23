@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "The registration id." },
-    "AdminId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The approving administrator: the edge binds it to the credential." },
+    "AdminId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The approving administrator: the edge binds it to the credential." },
     "AdminEmail": { "type": ["string", "null"], "maxLength": 256, "description": "The approver's email, from their credential." },
     "UserCode": { "type": "string", "pattern": "^[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}[ -]?[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}$", "description": "The code the agent showed the administrator (XXXX-XXXX)." }
   },

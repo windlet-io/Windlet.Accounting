@@ -5,10 +5,10 @@
   "type": "object",
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" },
-    "AdminId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "AdminId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128 },
     "AdminEmail": { "type": ["string", "null"], "maxLength": 256 },
     "KeyHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "KeyLabel": { "type": "string", "minLength": 1, "maxLength": 80 }
+    "KeyLabel": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 80 }
   },
   "required": ["CorrelationId", "AdminId", "KeyHash", "KeyLabel"],
   "additionalProperties": false,

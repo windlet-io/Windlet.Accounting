@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "The registration id." },
-    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The approving account: the person's own." },
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The approving account: the person's own." },
     "UserCode": { "type": "string", "pattern": "^[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}[ -]?[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}$", "description": "The code the agent showed the person, XXXX-XXXX." }
   },
   "required": ["CorrelationId", "TenantId", "UserCode"],

@@ -108,8 +108,8 @@ public class ManagingAccountTests
         Assert.Multiple(() =>
         {
             Assert.That(evt.FeedbackId, Is.EqualTo("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"));
-            Assert.That(evt.Message, Is.EqualTo("Love the AI analysts — could the chart support comparing two symbols?"));
-            Assert.That(evt.Page, Is.EqualTo("/tenants/CORR-PORT-001/feeds/NASDAQ:MSFT"));
+            Assert.That(evt.Message, Is.EqualTo("Could the usage page show the seconds each job ran, not only the total?"));
+            Assert.That(evt.Page, Is.EqualTo("/tenants/CORR-PORT-001/usage"));
             Assert.That(evt.Email, Is.EqualTo("ada@example.com"), "carried so projections never join");
         });
     }
@@ -139,8 +139,8 @@ public class ManagingAccountTests
         // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
         _sut = Bare();
         Onboard();
-        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/submit-feedback-empty.json"));
-        Feedback(new DateTime(2025, 7, 1, 0, 0, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = new string('x', 4001) });
+        Feedback(new DateTime(2025, 7, 1, 0, 0, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = "   " });
+        Feedback(new DateTime(2025, 7, 1, 0, 1, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = new string('x', 4001) });
         Assert.That(Of<FeedbackSubmittedV1>(), Is.Empty);
     }
 
@@ -154,7 +154,7 @@ public class ManagingAccountTests
         Assert.Multiple(() =>
         {
             Assert.That(evt.ReplyId, Is.EqualTo("9f8e7d6c-5b4a-4938-8271-6d5c4b3a2f1e"));
-            Assert.That(evt.Message, Does.StartWith("Comparing two symbols"));
+            Assert.That(evt.Message, Does.StartWith("Seconds per job"));
             Assert.That(evt.AuthorEmail, Is.EqualTo("support@example.com"));
             Assert.That(evt.Email, Is.EqualTo("ada@example.com"), "the USER's email, enriched from the stream so projections never join");
         });
@@ -195,6 +195,8 @@ public class ManagingAccountTests
     [Test]
     public void Given_OnboardedIndividual_When_PostSupportReply_WithBlankMessage_Then_NoEvent()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Onboard();
         Reply(new DateTime(2025, 7, 1, 0, 0, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = "   " });
         Assert.That(Of<SupportReplyPostedV1>(), Is.Empty);
@@ -212,7 +214,7 @@ public class ManagingAccountTests
         Assert.Multiple(() =>
         {
             Assert.That(evt.ReplyId, Is.EqualTo("aaaaaaaa-0000-4000-8000-00000000f004"));
-            Assert.That(evt.Message, Does.StartWith("Comparing two symbols"));
+            Assert.That(evt.Message, Does.StartWith("Seconds per job"));
             Assert.That(evt.AuthorId, Is.EqualTo("9a1b2c3d-0000-4000-8000-00000000ad01"), "which administrator answered, as the edge bound it");
             Assert.That(evt.AuthorEmail, Is.EqualTo("admin@example.com"));
             Assert.That(evt.Email, Is.EqualTo("ada@example.com"), "the USER's email, as on V1");
@@ -230,9 +232,11 @@ public class ManagingAccountTests
         Reply(new DateTime(2025, 7, 1, 10, 8, 0, DateTimeKind.Utc));
         Assert.That(Of<SupportReplyPostedV1>(), Has.Count.EqualTo(1), "a later one lands");
 
-        // An answer that names no administrator is refused, never recorded as nobody's
-        AdminReply(new DateTime(2025, 7, 1, 10, 9, 0, DateTimeKind.Utc),
-            new Dictionary<string, dynamic?> { ["ReplyId"] = "aaaaaaaa-0000-4000-8000-00000000f005", ["AuthorId"] = "  " });
+        // An answer that names no administrator is refused, never recorded as nobody's: by the schema first, and by the aggregate's own guard behind it
+        Assert.That(Assert.Throws<ArgumentException>(() => AdminReply(new DateTime(2025, 7, 1, 10, 9, 0, DateTimeKind.Utc),
+            new Dictionary<string, dynamic?> { ["ReplyId"] = "aaaaaaaa-0000-4000-8000-00000000f005", ["AuthorId"] = "  " }))!.Message, Does.Contain("AuthorId"));
+        Bare().Process(Helpers.BuildCloudRequest("./PayloadSamples/submit-support-reply.json",
+            new Dictionary<string, dynamic?> { ["ReplyId"] = "aaaaaaaa-0000-4000-8000-00000000f005", ["AuthorId"] = "  " }, new DateTime(2025, 7, 1, 10, 9, 0, DateTimeKind.Utc)));
         Assert.That(Of<SupportReplyPostedV2>(), Has.Count.EqualTo(1));
 
         // The person writes again after the answers: their timeline is their own
@@ -398,12 +402,15 @@ public class ManagingAccountTests
     }
 
     [Test]
-    public void Given_CreateOrganisation_With_An_Id_The_Platform_Did_Not_Mint_Then_Nothing_Opens()
+    public void Given_CreateOrganisation_With_An_Id_The_Platform_Did_Not_Mint_Then_It_Is_Refused_By_Name()
     {
-        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = "acme" });
-        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = Guid.Empty.ToString() });
-        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = "" });
-        Assert.That(_repo.EventStore, Is.Empty, "an id that is not a UUID, the empty UUID, or none: not the platform's");
+        // The schema refuses what is not a UUID; the mapper refuses the empty UUID and a missing id. Each names the field: there is no stream to put it on.
+        foreach (var id in new dynamic?[] { "acme", "", Guid.Empty.ToString(), null })
+        {
+            var refusal = Assert.Throws<ArgumentException>(() => CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = id }), $"id {id ?? "null"}");
+            Assert.That(refusal!.Message, Does.Contain("CorrelationId"));
+        }
+        Assert.That(_repo.EventStore, Is.Empty);
     }
 
     [Test]
@@ -445,7 +452,9 @@ public class ManagingAccountTests
     public void Given_CreateOrganisation_Without_A_Registration_Number_Then_It_Opens_With_None()
     {
         CreateOrganisation(new Dictionary<string, dynamic?> { ["RegistrationNumber"] = null });
-        CreateOrganisation(new Dictionary<string, dynamic?> { ["CorrelationId"] = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e60", ["RegistrationNumber"] = "  " });
+        // A blank number is the schema's refusal; one that reached the aggregate regardless is treated as none.
+        Bare().Process(Helpers.BuildCloudRequest("./PayloadSamples/create-organisation.json",
+            new Dictionary<string, dynamic?> { ["CorrelationId"] = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e60", ["RegistrationNumber"] = "  " }, CreatedAt));
         Assert.That(_repo.EventStore.Values.SelectMany(e => e).OfType<OrganisationOnboardedV1>().Select(e => e.RegistrationNumber), Is.EqualTo(new string?[] { null, null }), "a sole trader has none");
     }
 
@@ -454,7 +463,7 @@ public class ManagingAccountTests
     {
         CreateOrganisation();
         GenerateKey(at: CreatedAt.AddMinutes(1), edits: new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId });
-        Assert.That(OfOrganisation<ApiKeyGeneratedV1>(), Is.Empty, "an organisation's keys are minted with role ids, a later slice");
+        Assert.That(OfOrganisation<ApiKeyGeneratedV1>(), Is.Empty, "an organisation takes no key through this command: its own are minted with role ids");
 
         // An agent's registration approved for the organisation completes with nothing to redeem (the registration's window is the platform clock's).
         var later = new Worker(_repo, new WorkerOptions { UtcNow = () => CreatedAt.AddMinutes(2), MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance, SchemaCatalogue.FromDirectory());
