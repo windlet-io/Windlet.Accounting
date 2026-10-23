@@ -24,8 +24,11 @@ public class ManagingAccountTests
     public void Setup()
     {
         _repo = new InMemoryDomainRepository();
-        _sut = new Worker(_repo, new WorkerOptions { UtcNow = () => OnboardedAt, MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance);
+        _sut = new Worker(_repo, new WorkerOptions { UtcNow = () => OnboardedAt, MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance, SchemaCatalogue.FromDirectory());
     }
+
+    /// <summary>A worker that validates nothing: for the aggregate's own guards, behind the schema's.</summary>
+    private Worker Bare() => new(_repo, new WorkerOptions { UtcNow = () => OnboardedAt, MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance);
 
     private void Onboard(Dictionary<string, dynamic?>? edits = null, DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual.json", edits ?? [], at ?? OnboardedAt));
@@ -133,6 +136,8 @@ public class ManagingAccountTests
     [Test]
     public void Given_OnboardedIndividual_When_SubmitFeedback_WithBlankOrOverlongMessage_Then_NoEvent()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Onboard();
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/submit-feedback-empty.json"));
         Feedback(new DateTime(2025, 7, 1, 0, 0, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = new string('x', 4001) });
@@ -308,6 +313,8 @@ public class ManagingAccountTests
     [Test]
     public void Given_OnboardedIndividual_When_CloseAccount_WithAnUnusableReason_Then_NoneIsRecorded()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Onboard();
         Close(edits: new Dictionary<string, dynamic?> { ["Reason"] = new string('x', 201) });
         Assert.That(Of<AccountClosedV1>().Single().Reason, Is.Null, "a reason over 200 characters is dropped, the close stands");
@@ -410,6 +417,8 @@ public class ManagingAccountTests
     [Test]
     public void Given_CreateOrganisation_Without_A_Usable_Name_Or_Creator_Then_Nothing_Opens()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         CreateOrganisation(new Dictionary<string, dynamic?> { ["Name"] = "   " });
         CreateOrganisation(new Dictionary<string, dynamic?> { ["Name"] = new string('n', 81) });
         CreateOrganisation(new Dictionary<string, dynamic?> { ["TenantId"] = "" });
@@ -419,6 +428,8 @@ public class ManagingAccountTests
     [Test]
     public void Given_CreateOrganisation_With_A_Billing_Identity_An_Invoice_Could_Not_Carry_Then_Nothing_Opens()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         CreateOrganisation(new Dictionary<string, dynamic?> { ["LegalName"] = "" });
         CreateOrganisation(new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string>() });
         CreateOrganisation(new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string> { "1", "2", "3", "4", "5", "6" } });
@@ -446,7 +457,7 @@ public class ManagingAccountTests
         Assert.That(OfOrganisation<ApiKeyGeneratedV1>(), Is.Empty, "an organisation's keys are minted with role ids, a later slice");
 
         // An agent's registration approved for the organisation completes with nothing to redeem (the registration's window is the platform clock's).
-        var later = new Worker(_repo, new WorkerOptions { UtcNow = () => CreatedAt.AddMinutes(2), MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance);
+        var later = new Worker(_repo, new WorkerOptions { UtcNow = () => CreatedAt.AddMinutes(2), MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance, SchemaCatalogue.FromDirectory());
         later.Process(Helpers.BuildCloudRequest("./PayloadSamples/request-registration.json", [], CreatedAt.AddMinutes(2)));
         later.Process(Helpers.BuildCloudRequest("./PayloadSamples/approve-registration.json", new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId }, CreatedAt.AddMinutes(3)));
         later.Process(Helpers.BuildCloudRequest("./PayloadSamples/claim-registration.json", new Dictionary<string, dynamic?> { ["TenantId"] = OrganisationId }, CreatedAt.AddMinutes(4)));
@@ -521,6 +532,8 @@ public class ManagingAccountTests
     [Test]
     public void Given_An_Account_When_SetBillingIdentity_An_Invoice_Could_Not_Carry_Then_Nothing()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Onboard();
         SetBilling(edits: new Dictionary<string, dynamic?> { ["LegalName"] = "   " });
         SetBilling(edits: new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string>() });

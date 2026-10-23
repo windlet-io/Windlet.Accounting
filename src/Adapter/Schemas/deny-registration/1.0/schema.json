@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DenyRegistration",
+  "description": "The person's refusal of an agent's registration, sent by the activation page with the person's own session, never by an agent. The agent's next poll reports access_denied and its device code can never be exchanged. Produces: RegistrationDeniedV1.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" },
+    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "UserCode": { "type": "string", "pattern": "^[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}[ -]?[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}$" },
+    "Reason": { "type": ["string", "null"], "maxLength": 500, "description": "Optional, in the person's words. Recorded, never shown to the agent." }
+  },
+  "required": ["CorrelationId", "TenantId", "UserCode"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant",
+  "x-sender": "person"
+}

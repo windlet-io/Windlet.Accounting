@@ -32,7 +32,9 @@ public class AdminRegisteringTests
     }
 
     private Worker WorkerAt(DateTime utcNow) =>
-        new(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => utcNow }, NullLogger.Instance);
+        new(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => utcNow }, NullLogger.Instance, SchemaCatalogue.FromDirectory());
+    /// <summary>A worker that validates nothing: for the aggregate's own guards, behind the schema's.</summary>
+    private Worker Bare() => new(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => RequestedAt }, NullLogger.Instance);
 
     private void Request(Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/request-admin-registration.json", edits ?? [], RequestedAt));
@@ -71,6 +73,8 @@ public class AdminRegisteringTests
     [Test]
     public void A_request_with_an_unusable_label_or_a_non_uuid_id_is_ignored()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Request(new Dictionary<string, dynamic?> { ["AgentLabel"] = "     " });
         Request(new Dictionary<string, dynamic?> { ["CorrelationId"] = "not-a-device-code" });
         Assert.That(_repo.EventStore, Is.Empty);
@@ -179,6 +183,8 @@ public class AdminRegisteringTests
     [Test]
     public void A_claim_by_another_administrator_of_an_unapproved_request_or_with_a_malformed_hash_issues_nothing()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Request();
         Claim();
         Assert.That(AdminEvents, Is.Empty, "not approved");

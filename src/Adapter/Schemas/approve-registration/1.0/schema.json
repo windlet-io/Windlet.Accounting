@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ApproveRegistration",
+  "description": "The person's approval of an agent that asked to be their agent: sent by the activation page with the person's own session, never by an agent, naming the pending registration and the code the agent showed them. The agent's next poll of the token endpoint then receives the account's key, replacing the key the account held. Produces: RegistrationApprovedV1.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "The registration id." },
+    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The approving account: the person's own." },
+    "UserCode": { "type": "string", "pattern": "^[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}[ -]?[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}$", "description": "The code the agent showed the person, XXXX-XXXX." }
+  },
+  "required": ["CorrelationId", "TenantId", "UserCode"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant",
+  "x-sender": "person"
+}

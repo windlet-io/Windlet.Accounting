@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GenerateApiKey",
+  "description": "Records the account's agent key, minted on the account page by the person themselves, signed in, never by an agent: the edge mints the key, answers it once, and sends its hash here. The key the account held before stops working. In this slice a person's account only: an organisation's keys come with its roles. Produces: ApiKeyGeneratedV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." },
+    "Hash": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The key's SHA-256 hash, written by the edge: never the key." }
+  },
+  "required": ["TenantId", "Hash"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant",
+  "x-sender": "person",
+  "impact": {
+    "categories": ["compliance"],
+    "confirmation": "required",
+    "warning": "The key the account holds now stops working at once; the agent holding it is signed out."
+  }
+}

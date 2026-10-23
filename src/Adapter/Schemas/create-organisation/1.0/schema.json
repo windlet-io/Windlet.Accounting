@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CreateOrganisation",
+  "description": "Opens an ORGANISATION: a tenant of its own, with a name, the legal entity its invoices name, and the person who creates it as its owner. It has its own route, its own orders, usage and nodes, read and driven with the same queries and commands as a person's account; its members order on its bill. Sent by the person themselves, signed in, on their OWN account's route, never by an agent. The organisation's id is minted by the platform and written at the edge as CorrelationId, returned in the 201. Produces: OrganisationOnboardedV1. Send it only when the person asked for an organisation.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": { "type": ["string", "null"], "maxLength": 64, "description": "Written by the platform at the edge: the new organisation's id, lower case. Anything sent here is replaced." },
+    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The creator's OWN account id: the organisation's first owner. The route binds it." },
+    "Name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^\\p{Cc}]+$", "description": "The organisation's name, as its people will see it ('Acme Robotics')." },
+    "LegalName": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The legal entity the invoice names ('Acme Robotics Ltd')." },
+    "RegistrationNumber": { "type": ["string", "null"], "maxLength": 64, "description": "The company registration or VAT number, as the register writes it; omit when the entity has none." },
+    "AddressLines": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "description": "The invoice address, one line each, as the country orders them: street, city, postcode." },
+    "Country": { "type": "string", "pattern": "^[A-Za-z]{2}$", "description": "ISO 3166-1 alpha-2 ('GB')." },
+    "BillingEmail": { "type": "string", "minLength": 3, "maxLength": 256, "description": "Where the invoice is sent." }
+  },
+  "required": ["TenantId", "Name", "LegalName", "AddressLines", "Country", "BillingEmail"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant",
+  "x-sender": "person",
+  "impact": {
+    "categories": ["commitment"],
+    "confirmation": "recommended",
+    "warning": "Opens a new organisation, owned by the person who asks for it, whose invoices name the legal entity given here."
+  }
+}

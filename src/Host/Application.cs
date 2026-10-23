@@ -23,6 +23,8 @@ public class Application : IHostedService
     private IDomainRepository _domainRepository;
     private Worker _worker;
     private readonly ILogger<Application> _logger;
+    /// <summary>The command catalogue shipped beside the binaries: every payload is validated against it before it is mapped.</summary>
+    private readonly SchemaCatalogue _schemas = SchemaCatalogue.FromDirectory();
     private Task _connectionTask;
     private CancellationTokenSource _connectionCts;
 
@@ -108,7 +110,7 @@ public class Application : IHostedService
                     _domainRepository = new EventStoreDomainRepository(_settings.EventCategory, SharedKurrentDbClient.BuildClient(_settings));
                     _worker = new Worker(_domainRepository,
                         new WorkerOptions { RegistrationTtl = TimeSpan.FromMinutes(Math.Max(1, _settings.RegistrationTtlMinutes)) },
-                        _logger);
+                        _logger, _schemas);
                     if (message != null)
                     {
                         _worker.Process(message);

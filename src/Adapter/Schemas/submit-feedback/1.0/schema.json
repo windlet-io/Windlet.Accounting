@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SubmitFeedback",
+  "description": "What a person told us, on their account's support thread, with the page they were on. Sent by the person's session or their agent on their word. A blank message is nothing. Produces: FeedbackSubmittedV1.",
+  "type": "object",
+  "properties": {
+    "FeedbackId": { "type": "string", "minLength": 8, "maxLength": 64, "description": "An id minted for this message (a UUID)." },
+    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "Message": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "Page": { "type": ["string", "null"], "maxLength": 512 }
+  },
+  "required": ["FeedbackId", "TenantId", "Message"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant"
+}

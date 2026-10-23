@@ -26,8 +26,11 @@ public class RegisteringTests
     public void Setup()
     {
         _repo = new InMemoryDomainRepository();
-        _sut = new Worker(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => RequestedAt }, NullLogger.Instance);
+        _sut = new Worker(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => RequestedAt }, NullLogger.Instance, SchemaCatalogue.FromDirectory());
     }
+
+    /// <summary>A worker that validates nothing: for the aggregate's own guards, behind the schema's.</summary>
+    private Worker Bare() => new(_repo, new WorkerOptions { MintUserCode = () => MintedCode, UtcNow = () => RequestedAt }, NullLogger.Instance);
 
     private void Request(Dictionary<string, dynamic?>? edits = null, DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/request-registration.json", edits ?? [], at ?? RequestedAt));
@@ -87,6 +90,8 @@ public class RegisteringTests
     [Test]
     public void Request_with_a_non_uuid_id_is_ignored()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Request(new Dictionary<string, dynamic?> { ["CorrelationId"] = "not-a-device-code" });
         Assert.That(_repo.EventStore, Is.Empty);
     }
@@ -253,6 +258,8 @@ public class RegisteringTests
     [Test]
     public void Claim_with_a_malformed_hash_does_nothing()
     {
+        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
+        _sut = Bare();
         Onboard();
         Request();
         Approve();

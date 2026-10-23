@@ -23,16 +23,19 @@ public class Worker
     private readonly IDomainRepository _domainRepository;
     private readonly ILogger _logger;
     private readonly WorkerOptions _options;
+    private readonly SchemaCatalogue? _schemas;
 
     private readonly Dictionary<string, Func<CloudEventRequest, Command>> _deserializers = CreateDeserializersMapping();
 
     public Worker(IDomainRepository domainRepository, ILogger logger) : this(domainRepository, new WorkerOptions(), logger) { }
 
-    public Worker(IDomainRepository domainRepository, WorkerOptions options, ILogger logger)
+    /// <param name="schemas">The command catalogue every payload is validated against before it is mapped; null validates nothing (a test of the domain alone).</param>
+    public Worker(IDomainRepository domainRepository, WorkerOptions options, ILogger logger, SchemaCatalogue? schemas = null)
     {
         _domainRepository = domainRepository;
         _options = options;
         _logger = logger;
+        _schemas = schemas;
     }
 
     /// <summary>
@@ -53,6 +56,10 @@ public class Worker
             !_deserializers.ContainsKey($"{cloudRequest.DataSchema}{cloudRequest.Source}"))
             throw new Exception(
                 $"I can't find a mapper for schema:'{cloudRequest.DataSchema}' source:''{cloudRequest.Source}''");
+
+        // A payload the schema refuses is the MESSAGE's fault: refused by name, never mapped, dead-lettered by the consumer.
+        if (_schemas?.Validate(cloudRequest.DataSchema.ToString(), cloudRequest.Data?.ToString() ?? "null") is { } refusal)
+            throw new ArgumentException($"'{cloudRequest.DataSchema}' refused the payload of CloudRequest '{cloudRequest.Id}': {refusal}");
 
         var command = _deserializers.ContainsKey(cloudRequest.DataSchema.ToString())
             ? _deserializers[cloudRequest.DataSchema.ToString()](cloudRequest)

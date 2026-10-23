@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ApproveAdminRegistration",
+  "description": "An administrator approves their own agent's request for an admin key, on the admin lane: sent with the administrator's own session. AdminId and AdminEmail are the approver, set by the edge from their credential; UserCode is the code the agent showed them, checked against the pending registration as a second factor. One key per administrator: approving a new agent replaces the key the last one held. Produces: AdminRegistrationApprovedV1.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "The registration id." },
+    "AdminId": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The approving administrator: the edge binds it to the credential." },
+    "AdminEmail": { "type": ["string", "null"], "maxLength": 256, "description": "The approver's email, from their credential." },
+    "UserCode": { "type": "string", "pattern": "^[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}[ -]?[CDFGHJKMNPQRTVWXYcdfghjkmnpqrtvwxy34679]{4}$", "description": "The code the agent showed the administrator (XXXX-XXXX)." }
+  },
+  "required": ["CorrelationId", "AdminId", "UserCode"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "admin",
+  "x-sender": "person",
+  "impact": {
+    "categories": ["compliance"],
+    "confirmation": "required",
+    "warning": "Grants an agent an administrator's credential: it will act on the admin lane as you, and approving replaces the admin key your last agent held."
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CloseAccount",
+  "description": "Closes this account for good, a person's or an organisation's. The agent key stops working at once; the record of what it did stays, as every event does. IRREVERSIBLE: there is no reopening, and the key that stopped cannot be brought back. Sent by the person themselves, signed in, never by an agent. Ask the person plainly and get their explicit agreement before sending it. Produces: AccountClosedV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." },
+    "Reason": { "type": ["string", "null"], "maxLength": 200, "description": "For the record: why it was closed." }
+  },
+  "required": ["TenantId"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant",
+  "x-sender": "person",
+  "impact": {
+    "categories": ["destructive", "irreversible"],
+    "confirmation": "required",
+    "warning": "The account is closed and its key stops working. This cannot be undone. Say so in those words and get the person's explicit agreement first."
+  }
+}
