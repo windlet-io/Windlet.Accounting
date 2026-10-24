@@ -19,7 +19,7 @@ public class Settings
     [ConfigurationKeyName("QUEUE_NAME")]
     public string QueueName { get; set; } = "sbq-windlet-accounting";
     [ConfigurationKeyName("EVENT_CATEGORY")]
-    public string EventCategory { get; set; } = "Accounting";
+    public string EventCategory { get; set; } = "WindletAccounting";
     [ConfigurationKeyName("CLOUD_REQUEST_SOURCE")]
     public string CloudRequestSource { get; set; } = "accounting";
     /// <summary>How long an agent's registration stays approvable (mirrors the API's Onboarding:RegistrationTtlMinutes).</summary>

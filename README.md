@@ -24,7 +24,7 @@ Windlet.Api (the edge: the schema, the two gates, the principal)  ──►  Rab
 │ Domain    the aggregates, their commands and events, the services      │
 │ Tests     NUnit over the Worker with an in-memory repository           │
 └────────────────────────────────────────────────────────────────────────┘
-        ▼  events on the account's stream (category Accounting), read by the projections the API serves
+        ▼  events on the account's stream (category WindletAccounting), read by the projections the API serves
 KurrentDB
 ```
 
