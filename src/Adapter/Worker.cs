@@ -52,9 +52,11 @@ public class Worker
 
     public void Process(CloudEventRequest cloudRequest)
     {
-        // A message without a schema is the MESSAGE's fault: refused by name, dead-lettered by the consumer.
+        // A message without a schema or a source is the MESSAGE's fault: refused by name, dead-lettered by the consumer.
         if (cloudRequest.DataSchema is null)
             throw new ArgumentException($"CloudRequest '{cloudRequest.Id}' has no DataSchema: send '<command>/1.0', e.g. 'request-registration/1.0'.");
+        if (cloudRequest.Source is null)
+            throw new ArgumentException($"CloudRequest '{cloudRequest.Id}' has no Source: send 'accounting'.");
 
         if (!_deserializers.ContainsKey(cloudRequest.DataSchema.ToString()) &&
             !_deserializers.ContainsKey($"{cloudRequest.DataSchema}{cloudRequest.Source}"))

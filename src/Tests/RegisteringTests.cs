@@ -97,6 +97,17 @@ public class RegisteringTests
     }
 
     [Test]
+    public void A_request_without_a_source_is_refused_by_name()
+    {
+        var request = Helpers.BuildCloudRequest("./PayloadSamples/request-registration.json", [], RequestedAt);
+        request.Source = null!;
+
+        var refusal = Assert.Throws<ArgumentException>(() => _sut.Process(request));
+        Assert.That(refusal!.Message, Does.Contain("Source"));
+        Assert.That(RegistrationEvents, Is.Empty);
+    }
+
+    [Test]
     public void A_connection_name_with_a_trailing_newline_is_not_one()
     {
         Assert.Throws<ArgumentException>(() => Request(new Dictionary<string, dynamic?> { ["Connection"] = "acme\n" }), "the schema refuses it");
