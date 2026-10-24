@@ -23,8 +23,8 @@ public class Registering : AggregateBase
 
     public const int AgentLabelMaxLength = 80;
     private const int EmailMaxLength = 256;
-    /// <summary>A connection's name (BEST 0.9.17): one word of lower-case letters, digits and hyphens, at most 64 characters.</summary>
-    private static readonly System.Text.RegularExpressions.Regex ConnectionName = new("^[a-z0-9][a-z0-9-]{0,63}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    /// <summary>A connection's name (BEST 0.9.17): one word of lower-case letters, digits and hyphens, at most 64 characters (<c>\z</c>, since <c>$</c> also matches before a final newline).</summary>
+    private static readonly System.Text.RegularExpressions.Regex ConnectionName = new(@"^[a-z0-9][a-z0-9-]{0,63}\z", System.Text.RegularExpressions.RegexOptions.Compiled);
     private const int ReasonMaxLength = 500;
 
     private string _id = string.Empty;

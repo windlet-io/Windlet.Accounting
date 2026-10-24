@@ -291,9 +291,9 @@ public class ManagingAccount : AggregateBase
 
     /// <summary>
     /// The key an agent claimed through an approved registration (called by Registering.Claim): records the
-    /// hash on THIS account exactly like GenerateApiKey does, labelled with the agent. Idempotent on the hash:
-    /// a redelivered claim after a crash between the two saves raises nothing here and lets the registration
-    /// step complete. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
+    /// hash on THIS account exactly like GenerateApiKey does, labelled with the agent. Idempotent on the stamp, as
+    /// every other command: a redelivered claim after a crash between the two saves raises nothing here and lets the
+    /// registration step complete, even when a revoke or a newer key landed on the account in between. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
     /// tenant): the claim command's own metadata is keyed on the REGISTRATION id, which a projection
     /// must never see as a tenant. No account, a closed one, or an organisation: silent no-op.
     /// </summary>
@@ -302,8 +302,8 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNull(claimMetadata, nameof(claimMetadata));
         if (!TakesKeys) return;
         if (!CommandTime.IsSha256Hex(keyHash)) return;
-        if (string.Equals(_identity!.ApiKey, keyHash, StringComparison.Ordinal)) return;
         var at = CommandTime.AppliesOf(claimMetadata) ?? utcNow;
+        if (at <= _identity!.Applies) return;
         var metadata = new Dictionary<string, string>(claimMetadata)
         {
             ["$correlationId"] = _identity.Id,

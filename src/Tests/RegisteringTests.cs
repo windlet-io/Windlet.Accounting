@@ -86,6 +86,17 @@ public class RegisteringTests
     }
 
     [Test]
+    public void A_connection_name_with_a_trailing_newline_is_not_one()
+    {
+        Assert.Throws<ArgumentException>(() => Request(new Dictionary<string, dynamic?> { ["Connection"] = "acme\n" }), "the schema refuses it");
+        Assert.That(RegistrationEvents, Is.Empty);
+
+        _sut = Bare();
+        Request(new Dictionary<string, dynamic?> { ["Connection"] = "acme\n" });
+        Assert.That(((RegistrationRequestedV1)RegistrationEvents.Single()).Connection, Is.Null, "the aggregate's own guard, behind the schema's");
+    }
+
+    [Test]
     public void Request_redelivered_raises_once()
     {
         Request();
@@ -237,6 +248,24 @@ public class RegisteringTests
         Claim();
         Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Count(), Is.EqualTo(1));
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>().Count(), Is.EqualTo(1));
+    }
+
+    // The Worker saves the account, then the registration: a crash between the two leaves the registration approved and the
+    // claim redelivered. A revoke that landed in between is the account's later word, so the redelivery brings no key back.
+    [Test]
+    public void Claim_redelivered_after_its_key_was_revoked_brings_no_key_back()
+    {
+        Onboard();
+        Request();
+        Approve();
+        Claim();
+        RegistrationEvents.RemoveAll(e => e is RegistrationClaimedV1);
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/revoke-api-key.json", [], RequestedAt.AddMinutes(4)));
+        Claim();
+
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Count(), Is.EqualTo(1));
+        Assert.That(AccountEvents.Last(), Is.TypeOf<ApiKeyRevokedV1>());
+        Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationClaimedV1>(), "the registration still completes");
     }
 
     // A closed account records no key from a claim; the registration still marks itself claimed, so its device code

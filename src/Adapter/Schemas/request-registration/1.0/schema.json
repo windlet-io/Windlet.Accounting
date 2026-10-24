@@ -7,7 +7,7 @@
     "CorrelationId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "The registration's id." },
     "AgentLabel": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 80, "description": "What the person reads when asked to approve." },
     "Email": { "type": ["string", "null"], "maxLength": 256, "description": "The email the agent gave, if any; recorded for the activation page, binding nothing." },
-    "Connection": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "The connection's name the agent sent (BEST 0.9.17), given back as the token answer's name." },
+    "Connection": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,63}$(?!\\n)", "description": "The connection's name the agent sent (BEST 0.9.17), given back as the token answer's name." },
     "CredentialLifetime": { "type": ["string", "null"], "enum": ["durable", "session", null], "description": "How long the key the agent claims is meant to live: durable (the default) or session." }
   },
   "required": ["CorrelationId", "AgentLabel"],
