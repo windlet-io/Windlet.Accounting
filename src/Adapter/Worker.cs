@@ -125,6 +125,9 @@ public class Worker
                 case CloseAccount closeAccount:
                     aggregate = Handle(closeAccount);
                     break;
+                case RevokeApiKey revokeApiKey:
+                    aggregate = Handle(revokeApiKey);
+                    break;
             }
 
             if (aggregate == null)
@@ -280,6 +283,18 @@ public class Worker
             return NoOp();
         }
         aggregate.GenerateApiKey(command, _options.UtcNow());
+        return aggregate;
+    }
+
+    private IAggregate? Handle(RevokeApiKey command)
+    {
+        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
+        if (aggregate is null)
+        {
+            _logger.LogInformation("RevokeApiKey for an unknown account — ignored");
+            return NoOp();
+        }
+        aggregate.RevokeApiKey(command, _options.UtcNow());
         return aggregate;
     }
 

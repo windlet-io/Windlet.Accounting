@@ -36,6 +36,7 @@ KurrentDB
 | | `create-organisation` | the person, signed in, on their own route | `OrganisationOnboardedV1` |
 | | `set-billing-identity` | the person, signed in | `BillingIdentitySetV1` |
 | | `generate-api-key` | the person, signed in (a person's account only) | `ApiKeyGeneratedV1` |
+| | `revoke-api-key` | the person, signed in, or the agent holding the key | `ApiKeyRevokedV1` |
 | | `submit-feedback` | the account | `FeedbackSubmittedV1` |
 | | `post-support-reply`, `submit-support-reply` | the platform; an administrator | `SupportReplyPostedV1`, `SupportReplyPostedV2` |
 | | `close-account` | the person, signed in | `AccountClosedV1` |

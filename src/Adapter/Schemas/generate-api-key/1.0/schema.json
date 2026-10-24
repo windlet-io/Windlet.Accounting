@@ -5,7 +5,8 @@
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." },
-    "Hash": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The key's SHA-256 hash, written by the edge: never the key." }
+    "Hash": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The key's SHA-256 hash, written by the edge: never the key." },
+    "Label": { "type": ["string", "null"], "maxLength": 80, "description": "Optional: what the key is for, as the person named it." }
   },
   "required": ["TenantId", "Hash"],
   "additionalProperties": false,

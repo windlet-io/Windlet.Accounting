@@ -1,0 +1,11 @@
+{
+  "id": "b2c3d4e5-0003-2345-bcde-000000000003",
+  "time": "2025-05-01T14:00:00.000Z",
+  "type": "RevokeApiKey",
+  "source": "accounting",
+  "dataSchema": "revoke-api-key/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001"
+  }
+}

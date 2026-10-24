@@ -30,6 +30,7 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<OrganisationOnboardedV1>(Apply);
         RegisterTransition<BillingIdentitySetV1>(Apply);
         RegisterTransition<ApiKeyGeneratedV1>(Apply);
+        RegisterTransition<ApiKeyRevokedV1>(Apply);
         RegisterTransition<FeedbackSubmittedV1>(Apply);
         RegisterTransition<SupportReplyPostedV1>(Apply);
         RegisterTransition<SupportReplyPostedV2>(Apply);
@@ -59,6 +60,13 @@ public class ManagingAccount : AggregateBase
         if (CommandTime.AppliesOf(evt.Metadata) is { } applies)
             _identity.SetApplies(applies);
         _identity.SetApiKey(evt.Hash);
+    }
+
+    private void Apply(ApiKeyRevokedV1 evt)
+    {
+        if (_identity == null) return;
+        _identity.SetApplies(evt.RevokedAt);
+        _identity.ClearApiKey();
     }
 
     // The support thread is append-only; the only state it carries is the instant of the last message in each direction,
@@ -239,7 +247,26 @@ public class ManagingAccount : AggregateBase
         if (IsOldCommand(cmd, utcNow))
             return;
 
-        RaiseEvent(new ApiKeyGeneratedV1(cmd.Hash, cmd.Metadata));
+        RaiseEvent(new ApiKeyGeneratedV1(cmd.Hash, cmd.Metadata, InputText.Sanitise(cmd.Label, Registering.AgentLabelMaxLength)));
+    }
+
+    /// <summary>
+    /// Revokes the key the account holds: the agent holding it stops working as soon as the projection lands. No key (none was
+    /// minted, a revoke already took it, the close took it), no account, or a command stamped at or before the account's last
+    /// change raises nothing.
+    /// </summary>
+    public void RevokeApiKey(RevokeApiKey cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+
+        if (_identity?.ApiKey == null || _isClosed)
+            return;
+        if (IsOldCommand(cmd, utcNow))
+            return;
+
+        RaiseEvent(new ApiKeyRevokedV1(CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
     /// <summary>

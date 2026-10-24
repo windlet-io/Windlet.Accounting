@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RevokeApiKey",
+  "description": "Revokes the account's agent key: the agent holding it stops working at once, and the account holds no key until the person mints the next one. Sent by the person, signed in, or by the agent holding the key, to sign itself out. Produces: ApiKeyRevokedV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." }
+  },
+  "required": ["TenantId"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant",
+  "impact": {
+    "categories": ["compliance"],
+    "confirmation": "required",
+    "warning": "The agent holding the key is signed out at once; a new key has to be minted on the account page."
+  }
+}

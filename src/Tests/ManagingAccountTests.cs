@@ -290,6 +290,70 @@ public class ManagingAccountTests
         Assert.That(Of<ApiKeyGeneratedV1>().Select(e => e.Hash), Is.EqualTo(new[] { "abc123XYZ-hash-value", "a-second-hash" }), "a later one replaces the key");
     }
 
+    [Test]
+    public void Given_OnboardedIndividual_When_GenerateApiKey_WithALabel_Then_The_Key_Carries_It_Sanitised()
+    {
+        Onboard();
+        GenerateKey(edits: new Dictionary<string, dynamic?> { ["Label"] = "  account page  " });
+        Assert.That(Of<ApiKeyGeneratedV1>().Single().KeyLabel, Is.EqualTo("account page"));
+    }
+
+    // ── Revoking the key: the account keeps going with none, until the next one ──
+
+    private void RevokeKey(DateTime? at = null, Dictionary<string, dynamic?>? edits = null) =>
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/revoke-api-key.json", edits ?? [], at ?? OnboardedAt.AddHours(2)));
+
+    [Test]
+    public void Given_A_Key_When_RevokeApiKey_Then_ApiKeyRevoked_Once_AndARedeliveryIsANoOp()
+    {
+        Onboard();
+        GenerateKey();
+
+        RevokeKey();
+        RevokeKey();
+        RevokeKey(at: OnboardedAt.AddHours(3));
+
+        var revoked = Of<ApiKeyRevokedV1>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(revoked.RevokedAt, Is.EqualTo(OnboardedAt.AddHours(2)), "the envelope's time");
+            Assert.That(revoked.Metadata["$correlationId"], Is.EqualTo(TenantId));
+            Assert.That(revoked.Metadata["tenant-id"], Is.EqualTo(TenantId));
+        });
+    }
+
+    [Test]
+    public void Given_A_Key_When_A_RevokeApiKey_Stamped_Before_It_Arrives_Then_The_Key_Stands()
+    {
+        Onboard();
+        GenerateKey();
+        RevokeKey(at: OnboardedAt.AddMinutes(30));
+        Assert.That(Of<ApiKeyRevokedV1>(), Is.Empty, "a revoke sent before the key was minted is not about this key");
+    }
+
+    [Test]
+    public void Given_A_Revoked_Key_When_GenerateApiKey_Later_Then_The_New_Key_Is_Recorded()
+    {
+        Onboard();
+        GenerateKey();
+        RevokeKey();
+        GenerateKey(at: OnboardedAt.AddHours(4), edits: new Dictionary<string, dynamic?> { ["Hash"] = "a-key-after-the-revoke" });
+        Assert.That(AccountEvents.Select(e => e.GetType().Name),
+            Is.EqualTo(new[] { nameof(IndividualOnboardedV1), nameof(ApiKeyGeneratedV1), nameof(ApiKeyRevokedV1), nameof(ApiKeyGeneratedV1) }));
+    }
+
+    [Test]
+    public void Given_No_Key_Or_No_Account_Or_A_Closed_One_When_RevokeApiKey_Then_NoEvent_AndTheMessageIsAcked()
+    {
+        Assert.DoesNotThrow(() => RevokeKey(), "an unknown account: logged and ACKed");
+        Onboard();
+        RevokeKey();
+        GenerateKey();
+        Close(at: OnboardedAt.AddHours(3));
+        RevokeKey(at: OnboardedAt.AddHours(4));
+        Assert.That(Of<ApiKeyRevokedV1>(), Is.Empty, "no key to revoke before it, and the close took it after");
+    }
+
     // ── Closing an account: for good, once; nothing of the person's is recorded after it ──
 
     [Test]
