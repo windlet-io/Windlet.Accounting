@@ -21,6 +21,8 @@ public class ManagingAccount : AggregateBase
     private DateTime? _lastFeedbackApplies;
     private DateTime? _lastSupportReplyApplies;
     private bool _isClosed;
+    /// <summary>Every key hash the account has held: a claim redelivered for one of them is the same claim again, whatever came since.</summary>
+    private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
     private const int FeedbackMaxLength = 4000;
     private const int CloseReasonMaxLength = 200;
 
@@ -60,6 +62,7 @@ public class ManagingAccount : AggregateBase
         if (CommandTime.AppliesOf(evt.Metadata) is { } applies)
             _identity.SetApplies(applies);
         _identity.SetApiKey(evt.Hash);
+        _keysHeld.Add(evt.Hash);
     }
 
     private void Apply(ApiKeyRevokedV1 evt)
@@ -291,9 +294,10 @@ public class ManagingAccount : AggregateBase
 
     /// <summary>
     /// The key an agent claimed through an approved registration (called by Registering.Claim): records the
-    /// hash on THIS account exactly like GenerateApiKey does, labelled with the agent. Idempotent on the stamp, as
-    /// every other command: a redelivered claim after a crash between the two saves raises nothing here and lets the
-    /// registration step complete, even when a revoke or a newer key landed on the account in between. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
+    /// hash on THIS account exactly like GenerateApiKey does, labelled with the agent. Idempotent on the hash, held now
+    /// or ever (a key is 256 random bits, so no other claim carries it): a redelivered claim after a crash between the two
+    /// saves raises nothing here and lets the registration step complete, even when a revoke or a newer key landed on the
+    /// account in between. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
     /// tenant): the claim command's own metadata is keyed on the REGISTRATION id, which a projection
     /// must never see as a tenant. No account, a closed one, or an organisation: silent no-op.
     /// </summary>
@@ -302,8 +306,8 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNull(claimMetadata, nameof(claimMetadata));
         if (!TakesKeys) return;
         if (!CommandTime.IsSha256Hex(keyHash)) return;
+        if (_keysHeld.Contains(keyHash)) return;
         var at = CommandTime.AppliesOf(claimMetadata) ?? utcNow;
-        if (at <= _identity!.Applies) return;
         var metadata = new Dictionary<string, string>(claimMetadata)
         {
             ["$correlationId"] = _identity.Id,

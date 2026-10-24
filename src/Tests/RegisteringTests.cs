@@ -268,6 +268,21 @@ public class RegisteringTests
         Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationClaimedV1>(), "the registration still completes");
     }
 
+    // The account's last change can be stamped after the claim (a page key minted a moment before, on another clock): the
+    // claim still records its key, since a registration that completes without it would leave the agent nothing to collect.
+    [Test]
+    public void Claim_stamped_before_the_accounts_last_change_still_records_its_key()
+    {
+        Onboard();
+        Request();
+        Approve();
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/generate-api-key.json", [], RequestedAt.AddMinutes(10)));
+        Claim();
+
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Last().Hash, Is.EqualTo(Hash));
+        Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationClaimedV1>());
+    }
+
     // A closed account records no key from a claim; the registration still marks itself claimed, so its device code
     // redeems nothing a second time.
     [Test]
