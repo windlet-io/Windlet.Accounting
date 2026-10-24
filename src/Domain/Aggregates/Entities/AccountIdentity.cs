@@ -32,7 +32,11 @@ public class AccountIdentity
     /// <summary>When the account last changed: a command stamped at or before it is a redelivery or an out-of-order replay.</summary>
     public DateTime Applies { get; private set; }
 
-    public void SetApplies(DateTime applies) => Applies = applies;
+    /// <summary>Moves the instant of the last change forward, never back: a claim stamped before it records its key and leaves it.</summary>
+    public void SetApplies(DateTime applies)
+    {
+        if (applies > Applies) Applies = applies;
+    }
     public void SetApiKey(string apiKey) => ApiKey = apiKey;
     /// <summary>No key, as at onboarding: the close takes it away.</summary>
     public void ClearApiKey() => ApiKey = null;

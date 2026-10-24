@@ -49,7 +49,9 @@ KurrentDB
 Each command's schema is under `src/Adapter/Schemas/<command>/1.0/schema.json`, in the shape of the API's catalogue; its
 `x-scope` (`platform`, `tenant`, `admin`) and `x-sender` are the edge's gates, and the Worker refuses a payload the schema
 does not allow before any mapper sees it. A command's `time` is its `$applies`: the account keeps the instant of its last
-change, and a command stamped at or before it is a redelivery or an out-of-order replay and changes nothing.
+change, and a command stamped at or before it is a redelivery or an out-of-order replay and changes nothing. The one
+exception is an agent's claim through an approved registration: it records its key whenever it comes, once per key (a
+hash the account has held is never recorded again), and never moves that instant back.
 
 **The billing identity** (legal name, registration or VAT number, address lines, country, billing email) is what an
 invoice names: an organisation is created with one, a person (a sole trader) may set one, either changes it whole.

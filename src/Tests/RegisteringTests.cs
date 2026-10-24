@@ -281,6 +281,11 @@ public class RegisteringTests
 
         Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Last().Hash, Is.EqualTo(Hash));
         Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationClaimedV1>());
+
+        // …and it leaves the account's last change where it was, so the page's command redelivered is still a replay.
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/generate-api-key.json", [], RequestedAt.AddMinutes(10)));
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Count(), Is.EqualTo(2));
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Last().Hash, Is.EqualTo(Hash), "the agent's key stands");
     }
 
     // A closed account records no key from a claim; the registration still marks itself claimed, so its device code
