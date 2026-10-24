@@ -1,0 +1,36 @@
+# Windlet.Accounting: the rules every change is held to
+
+Windlet.Accounting is the accounts, the agents' registrations and the keys: a component that consumes commands from its
+queue and appends events. How a change gets from a requirement to production, for the five Windlet repositories
+together, is the workspace's lifecycle,
+[`Windlet.Api/SDLC.md`](https://github.com/Amarcode-Studios/Windlet.Api/blob/main/SDLC.md); these are the rules of this
+repository's own that it holds every change to, and what its reviewer reads with it.
+
+## Design rules
+
+- A command exists only when it has a schema (`src/Adapter/Schemas/<command>/1.0/schema.json`, with `x-source`,
+  `x-scope`, and `x-sender: person` where only the signed-in person sends it), a mapper, a handler in the Worker, a
+  payload sample and a test. The schema is the API's catalogue entry too: the edge validates and gates on it before the
+  command is queued, and the Worker validates against the same catalogue before it maps. The word is organisation,
+  never workspace.
+- Every guard in an aggregate is a silent no-op: the edge refuses in words first, and what reaches the stream that
+  cannot apply (a redelivery, an out-of-order replay, an unusable value) is not domain history. A command's `time` is
+  its `$applies`, the only clock a change is judged against, with the platform's clock as the fallback the host hands in.
+- Facts are events on the account's stream, keyed by the person's sign-in subject or the organisation's
+  platform-minted id (two aggregates may share an organisation's stream id, as Sudio's do); an event's constructor
+  mirrors its properties name for name, because the store rebuilds it through the constructor, and an event that exists
+  on a stream is never changed, only versioned.
+- Credentials are hashed at rest and never on a stream in clear; a registration id is a device code and never reaches
+  a log line. No secret in any file of the repository: the host reads the environment, and
+  `appsettings.Development.json` holds only local placeholders.
+- A message is dead-lettered only when the message is at fault (a schema refusal, an unknown command); a host that cannot
+  run its own code stops and leaves the message queued (`HostFault`).
+
+## Build
+
+- Domain (the event, the command, the aggregate) → Adapter (the schema, the mapper, the Worker's handler) → Tests (the
+  behaviour through the Worker with the in-memory repository, assertions on the events) → README.
+- A behavioural change is proven through the Worker: every test drives a CloudEvent sample through the catalogue, the
+  mapper and the aggregate, and reads the events the repository stored. A change to the consumer, the store's client or
+  an event the Synchroniser folds is proven on the workspace testbed too (`Windlet.Api/TESTBED.md`): the accounts lane.
+- A failing count is never reported as passing.
