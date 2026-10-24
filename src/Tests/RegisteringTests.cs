@@ -64,6 +64,28 @@ public class RegisteringTests
     }
 
     [Test]
+    public void Request_records_the_connection_name_and_the_credential_lifetime_the_agent_asked_for()
+    {
+        Request(new Dictionary<string, dynamic?> { ["Connection"] = "acme-payroll-dev", ["CredentialLifetime"] = "session" });
+        var evt = (RegistrationRequestedV1)RegistrationEvents.Single();
+        Assert.That((evt.Connection, evt.CredentialLifetime), Is.EqualTo(((string?)"acme-payroll-dev", "session")));
+    }
+
+    [Test]
+    public void Request_without_a_connection_or_a_lifetime_is_durable_and_unnamed_and_a_name_that_is_not_one_is_dropped()
+    {
+        Request();
+        Assert.That((((RegistrationRequestedV1)RegistrationEvents.Single()).Connection, ((RegistrationRequestedV1)RegistrationEvents.Single()).CredentialLifetime),
+            Is.EqualTo(((string?)null, "durable")));
+
+        _repo = new InMemoryDomainRepository();
+        _sut = Bare();
+        Request(new Dictionary<string, dynamic?> { ["Connection"] = "Not A Name!", ["CredentialLifetime"] = "forever" });
+        Assert.That((((RegistrationRequestedV1)RegistrationEvents.Single()).Connection, ((RegistrationRequestedV1)RegistrationEvents.Single()).CredentialLifetime),
+            Is.EqualTo(((string?)null, "durable")), "the aggregate's own guard, behind the schema's");
+    }
+
+    [Test]
     public void Request_redelivered_raises_once()
     {
         Request();

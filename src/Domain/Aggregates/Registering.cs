@@ -23,6 +23,8 @@ public class Registering : AggregateBase
 
     public const int AgentLabelMaxLength = 80;
     private const int EmailMaxLength = 256;
+    /// <summary>A connection's name (BEST 0.9.17): one word of lower-case letters, digits and hyphens, at most 64 characters.</summary>
+    private static readonly System.Text.RegularExpressions.Regex ConnectionName = new("^[a-z0-9][a-z0-9-]{0,63}$", System.Text.RegularExpressions.RegexOptions.Compiled);
     private const int ReasonMaxLength = 500;
 
     private string _id = string.Empty;
@@ -95,7 +97,10 @@ public class Registering : AggregateBase
         var applies = CommandTime.AppliesOf(cmd.Metadata) ?? now;
         if (applies > now) applies = now;
 
-        RaiseEvent(new RegistrationRequestedV1(label, email, UserCodes.Normalize(userCode), applies, applies.Add(ttl), cmd.Metadata));
+        var connection = cmd.Connection is { } name && ConnectionName.IsMatch(name) ? name : null;
+        var lifetime = cmd.CredentialLifetime == "session" ? "session" : "durable";
+
+        RaiseEvent(new RegistrationRequestedV1(label, email, UserCodes.Normalize(userCode), applies, applies.Add(ttl), cmd.Metadata, connection, lifetime));
     }
 
     public void Approve(ApproveRegistration cmd, DateTime utcNow)
