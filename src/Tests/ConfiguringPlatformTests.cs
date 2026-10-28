@@ -38,7 +38,21 @@ public class ConfiguringPlatformTests
         _repo.EventStore.TryGetValue(PlatformId, out var e) ? e.Cast<PlatformSettingSetV1>().ToList() : [];
 
     [Test]
-    public void A_setting_set_is_one_fact_on_the_platforms_stream_naming_the_administrator()
+    public void A_setting_that_names_no_sender_is_no_fact_since_a_setting_has_an_author()
+    {
+        var request = Helpers.BuildCloudRequest("./PayloadSamples/set-platform-setting.json", SetAt);
+        var data = System.Text.Json.Nodes.JsonNode.Parse(request.Data.ToString()!)!.AsObject();
+        data.Remove(Sender.IdField);
+        data.Remove(Sender.KindField);
+        request.Data = data.ToJsonString();
+
+        _sut.Process(request);
+
+        Assert.That(Events, Is.Empty);
+    }
+
+    [Test]
+    public void A_setting_set_is_one_fact_on_the_platforms_stream_its_administrator_the_sender_in_its_metadata()
     {
         Set();
 
@@ -47,7 +61,7 @@ public class ConfiguringPlatformTests
         {
             Assert.That(evt.Name, Is.EqualTo("registry.quota_bytes"));
             Assert.That(evt.Value, Is.EqualTo("107374182400"));
-            Assert.That(evt.AdminId, Is.EqualTo(AdminId));
+            Assert.That((evt.Metadata[Sender.IdKey], evt.Metadata[Sender.KindKey]), Is.EqualTo((AdminId, "admin")));
             Assert.That(evt.SetAt, Is.EqualTo(SetAt));
             Assert.That(evt.Metadata["$correlationId"], Is.EqualTo(PlatformId));
             Assert.That(evt.Metadata.ContainsKey("tenant-id"), Is.False, "the platform's settings are no account's");

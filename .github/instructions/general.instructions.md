@@ -13,6 +13,12 @@ repository's own that it holds every change to, and what its reviewer reads with
   payload sample and a test. The schema is the API's catalogue entry too: the edge validates and gates on it before the
   command is queued, and the Worker validates against the same catalogue before it maps. The word is organisation,
   never workspace.
+- Who sent a command is its sender, never a field of the schema or the event, only of its metadata: the edge writes `SenderId` and `SenderKind`
+  (person, agent, node, admin, system) on every command from the credential, and the Worker lifts them off the payload
+  before the schema reads it (`Adapter/Sender.cs`) into the command's metadata, so every event of that command carries
+  `sender-id` and `sender-kind` (behavioralstate/spec#149); a fact rebuilt for another stream's metadata copies them over.
+  A sender the edge never writes (another kind, an id that is no text of 1 to 256 characters, one without the other) is
+  refused by the field's name, as a schema refuses.
 - Every guard in an aggregate is a silent no-op: the edge refuses in words first, and what reaches the stream that
   cannot apply (a redelivery, an out-of-order replay, an unusable value) is not domain history. A command's `time` is
   its `$applies`, the only clock a change is judged against, with the platform's clock as the fallback the host hands in.

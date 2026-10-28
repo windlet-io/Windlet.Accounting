@@ -55,7 +55,7 @@ exception is an agent's claim through an approved registration: it records its k
 hash the account has held is never recorded again), and never moves that instant back.
 
 **The platform's settings** (spec#148) are one stream, each setting its own timeline: a name (`registry.quota_bytes`),
-its value as text and the administrator who set it. What a name means, its type, bounds and default are the edge's
+its value as text and when; who set it is the command's sender, in the metadata. What a name means, its type, bounds and default are the edge's
 catalogue, which refuses in words; here a value the setting already holds, or a command stamped at or before that
 setting's last change, appends nothing.
 

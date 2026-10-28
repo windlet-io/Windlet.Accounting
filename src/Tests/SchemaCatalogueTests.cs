@@ -90,7 +90,10 @@ public class SchemaCatalogueTests
                 var envelope = JsonNode.Parse(File.ReadAllText(sample))!.AsObject();
                 var schema = envelope["dataSchema"]!.GetValue<string>();
                 Assert.That(catalogue.Has(schema), Is.True, $"{Path.GetFileName(sample)}: {schema} is not in the catalogue");
-                Assert.That(catalogue.Validate(schema, envelope["data"]!.ToJsonString()), Is.Null, Path.GetFileName(sample));
+                var data = envelope["data"]!.AsObject();
+                data.Remove(Sender.IdField);
+                data.Remove(Sender.KindField);
+                Assert.That(catalogue.Validate(schema, data.ToJsonString()), Is.Null, $"{Path.GetFileName(sample)}, its sender lifted as the Worker lifts it");
             }
         });
     }

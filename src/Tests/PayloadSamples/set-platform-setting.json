@@ -7,7 +7,8 @@
   "dataContentType": "application/json",
   "data": {
     "CorrelationId": "platform-001",
-    "AdminId": "9a1b2c3d-0000-4000-8000-00000000ad01",
+    "SenderId": "9a1b2c3d-0000-4000-8000-00000000ad01",
+    "SenderKind": "admin",
     "Name": "registry.quota_bytes",
     "Value": "107374182400"
   }

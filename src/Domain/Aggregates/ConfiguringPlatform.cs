@@ -42,10 +42,11 @@ public partial class ConfiguringPlatform : AggregateBase
         Ensure.NotNullOrWhiteSpace(cmd.CorrelationId, nameof(cmd.CorrelationId));
         if (cmd.Name is not { Length: <= NameMaxLength } || !SettingName().IsMatch(cmd.Name)) return;
         var value = InputText.Sanitise(cmd.Value, ValueMaxLength)?.Trim();
-        if (string.IsNullOrEmpty(value) || string.IsNullOrWhiteSpace(cmd.AdminId)) return;
+        // Who set it is the sender the Worker recorded (spec#149): a setting nobody set is no fact.
+        if (string.IsNullOrEmpty(value) || !cmd.Metadata.TryGetValue("sender-id", out var setBy) || string.IsNullOrWhiteSpace(setBy)) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (_settings.TryGetValue(cmd.Name, out var held) && (at <= held.SetAt || string.Equals(held.Value, value, StringComparison.Ordinal))) return;
-        RaiseEvent(new PlatformSettingSetV1(cmd.Name, value, cmd.AdminId, at, cmd.Metadata));
+        RaiseEvent(new PlatformSettingSetV1(cmd.Name, value, at, cmd.Metadata));
     }
 
     [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\z")]
