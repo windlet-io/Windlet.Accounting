@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SetPlatformSetting",
+  "description": "Sets a platform setting to a value, for every account (behavioralstate/spec#148). CorrelationId is the platform's id; the edge checks Name against its catalogue and Value against the setting's type and bounds before it queues the command. A value the setting already holds changes nothing. Produces: PlatformSettingSetV1.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The platform's id." },
+    "AdminId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The administrator who sets it." },
+    "Name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "maxLength": 64, "description": "The setting's name, as get-platform-settings lists it." },
+    "Value": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "The setting's value as text: an integer as its digits." }
+  },
+  "required": ["CorrelationId", "AdminId", "Name", "Value"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "admin",
+  "impact": {
+    "categories": ["configuration"],
+    "confirmation": "required",
+    "warning": "The value holds for every account from the moment it is set."
+  }
+}

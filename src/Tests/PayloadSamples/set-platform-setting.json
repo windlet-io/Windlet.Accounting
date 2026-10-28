@@ -1,0 +1,14 @@
+{
+  "id": "c1000000-0000-4000-8000-0000000000c1",
+  "time": "2026-10-28T10:00:00.000Z",
+  "type": "SetPlatformSetting",
+  "source": "accounting",
+  "dataSchema": "set-platform-setting/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "platform-001",
+    "AdminId": "9a1b2c3d-0000-4000-8000-00000000ad01",
+    "Name": "registry.quota_bytes",
+    "Value": "107374182400"
+  }
+}

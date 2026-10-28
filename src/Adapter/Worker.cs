@@ -134,6 +134,9 @@ public class Worker
                 case RevokeApiKey revokeApiKey:
                     aggregate = Handle(revokeApiKey);
                     break;
+                case SetPlatformSetting setPlatformSetting:
+                    aggregate = Handle(setPlatformSetting);
+                    break;
             }
 
             if (aggregate == null)
@@ -454,6 +457,15 @@ public class Worker
             return NoOp();
         }
         aggregate.Revoke(command, _options.UtcNow());
+        return aggregate;
+    }
+
+    // ── The platform's settings (ConfiguringPlatform): an administrator's, one stream for the platform ──────────
+
+    private IAggregate Handle(SetPlatformSetting command)
+    {
+        var aggregate = TryGet<Domain.Aggregates.ConfiguringPlatform>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ConfiguringPlatform.Create();
+        aggregate.Set(command, _options.UtcNow());
         return aggregate;
     }
 

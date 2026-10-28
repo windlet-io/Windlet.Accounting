@@ -45,6 +45,7 @@ KurrentDB
 | `AdminRegistering` (the registration id) | `request-admin-registration`, `claim-admin-registration` | the platform's admin endpoints | `AdminRegistrationRequestedV1`, `AdminRegistrationClaimedV1` |
 | | `approve-admin-registration`, `deny-admin-registration` | an administrator, signed in | `AdminRegistrationApprovedV1`, `AdminRegistrationDeniedV1` |
 | `Administering` (the administrator's id) | `revoke-admin-key` | the administrator, or the platform | `AdminKeyIssuedV1` (from a claim), `AdminKeyRevokedV1` |
+| `ConfiguringPlatform` (the platform's id, `platform-001`) | `set-platform-setting` | an administrator, or their agent | `PlatformSettingSetV1` |
 
 Each command's schema is under `src/Adapter/Schemas/<command>/1.0/schema.json`, in the shape of the API's catalogue; its
 `x-scope` (`platform`, `tenant`, `admin`) and `x-sender` are the edge's gates, and the Worker refuses a payload the schema
@@ -52,6 +53,11 @@ does not allow before any mapper sees it. A command's `time` is its `$applies`: 
 change, and a command stamped at or before it is a redelivery or an out-of-order replay and changes nothing. The one
 exception is an agent's claim through an approved registration: it records its key whenever it comes, once per key (a
 hash the account has held is never recorded again), and never moves that instant back.
+
+**The platform's settings** (spec#148) are one stream, each setting its own timeline: a name (`registry.quota_bytes`),
+its value as text and the administrator who set it. What a name means, its type, bounds and default are the edge's
+catalogue, which refuses in words; here a value the setting already holds, or a command stamped at or before that
+setting's last change, appends nothing.
 
 **The billing identity** (legal name, registration or VAT number, address lines, country, billing email) is what an
 invoice names: an organisation is created with one, a person (a sole trader) may set one, either changes it whole.
