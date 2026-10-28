@@ -6,7 +6,7 @@
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The platform's id." },
     "AdminId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The administrator who sets it." },
-    "Name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "maxLength": 64, "description": "The setting's name, as get-platform-settings lists it." },
+    "Name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+(?!\\n)$", "maxLength": 64, "description": "The setting's name, as get-platform-settings lists it." },
     "Value": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "The setting's value as text: an integer as its digits." }
   },
   "required": ["CorrelationId", "AdminId", "Name", "Value"],

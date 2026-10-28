@@ -48,6 +48,6 @@ public partial class ConfiguringPlatform : AggregateBase
         RaiseEvent(new PlatformSettingSetV1(cmd.Name, value, cmd.AdminId, at, cmd.Metadata));
     }
 
-    [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")]
+    [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\z")]
     private static partial Regex SettingName();
 }

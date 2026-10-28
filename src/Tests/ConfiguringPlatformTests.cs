@@ -97,6 +97,7 @@ public class ConfiguringPlatformTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentException>(() => Set(name: "Registry Quota"));
+            Assert.Throws<ArgumentException>(() => Set(name: "registry.quota_bytes\n"));
             Assert.Throws<ArgumentException>(() => Set(" "));
         });
         Assert.That(Events, Is.Empty);
@@ -108,6 +109,7 @@ public class ConfiguringPlatformTests
         var bare = new Worker(_repo, new WorkerOptions { UtcNow = () => SetAt }, NullLogger.Instance);
 
         Set(name: "quota", worker: bare);
+        Set(name: "registry.quota_bytes\n", worker: bare);
         Set(" ", worker: bare);
 
         Assert.That(Events, Is.Empty);
