@@ -23,10 +23,10 @@ public class ManagingAccount : AggregateBase
     private bool _isClosed;
     /// <summary>Every key hash the account has held: a claim redelivered for one of them is the same claim again, whatever came since.</summary>
     private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, long> _objects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Bytes, string Upload)> _objects = new(StringComparer.Ordinal);
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
-    public long StoredBytes => _objects.Values.Sum();
+    public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 512;
     private const int FeedbackMaxLength = 4000;
     private const int CloseReasonMaxLength = 200;
@@ -96,7 +96,7 @@ public class ManagingAccount : AggregateBase
 
     private void Apply(ObjectStoredV1 evt)
     {
-        _objects[evt.Key] = evt.Bytes;
+        _objects[evt.Key] = (evt.Bytes, evt.Upload);
         _uploads.Add(evt.Upload);
     }
 
@@ -109,15 +109,15 @@ public class ManagingAccount : AggregateBase
         if (_identity == null || _isClosed || cmd.Bytes < 0) return;
         if (string.IsNullOrWhiteSpace(cmd.Key) || cmd.Key.Length > KeyMaxLength || string.IsNullOrWhiteSpace(cmd.Upload) || _uploads.Contains(cmd.Upload)) return;
         _objects.TryGetValue(cmd.Key, out var replaced);
-        RaiseEvent(new ObjectStoredV1(cmd.Key, cmd.Bytes, replaced, cmd.Upload, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        RaiseEvent(new ObjectStoredV1(cmd.Key, cmd.Bytes, replaced.Bytes, cmd.Upload, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
     public void RecordObjectDeleted(RecordObjectDeleted cmd, DateTime utcNow)
     {
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
-        if (_identity == null || _isClosed || !_objects.TryGetValue(cmd.Key ?? string.Empty, out var held)) return;
-        RaiseEvent(new ObjectDeletedV1(cmd.Key!, held, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        if (_identity == null || !_objects.TryGetValue(cmd.Key ?? string.Empty, out var held) || held.Upload != cmd.Upload) return;
+        RaiseEvent(new ObjectDeletedV1(cmd.Key!, held.Bytes, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
     public void RecordOutputFailure(RecordOutputFailure cmd, DateTime utcNow)

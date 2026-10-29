@@ -7,6 +7,7 @@
   "dataContentType": "application/json",
   "data": {
     "TenantId": "CORR-PORT-001",
-    "Key": "data/train.csv"
+    "Key": "data/train.csv",
+    "Upload": "0123456789abcdef0123456789abcdef"
   }
 }

@@ -1,13 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RecordObjectDeleted",
-  "description": "Records that an object of the account's storage is deleted, sent with the platform's credential by the API once the store no longer holds it. A key the account does not hold: nothing. The fact carries the bytes the account held for it. Produces: ObjectDeletedV1.",
+  "description": "Records that an object of the account's storage is deleted, sent with the platform's credential by the API once the store no longer holds it. A key the account does not hold, or whose current upload is not Upload: nothing. Accepted after the account closed, which deletes its prefix. The fact carries the bytes the account held for it. Produces: ObjectDeletedV1.",
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose prefix held the object." },
-    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 512, "description": "The object's key, relative to the account's prefix." }
+    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 512, "description": "The object's key, relative to the account's prefix." },
+    "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored the object being deleted: a delete for any other upload of the key (a redelivery after the key was stored again) is ignored." }
   },
-  "required": ["TenantId", "Key"],
+  "required": ["TenantId", "Key", "Upload"],
   "additionalProperties": false,
   "x-source": "accounting",
   "x-scope": "platform"

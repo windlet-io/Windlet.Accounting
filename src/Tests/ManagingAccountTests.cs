@@ -662,8 +662,8 @@ public class ManagingAccountTests
 
     private void Stored(string key, long bytes, string upload, DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-stored.json", new Dictionary<string, dynamic?> { ["Key"] = key, ["Bytes"] = bytes, ["Upload"] = upload }, at ?? OnboardedAt.AddHours(3)));
-    private void Deleted(string key, DateTime? at = null) =>
-        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-deleted.json", new Dictionary<string, dynamic?> { ["Key"] = key }, at ?? OnboardedAt.AddHours(4)));
+    private void Deleted(string key, string upload = UploadA, DateTime? at = null) =>
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-deleted.json", new Dictionary<string, dynamic?> { ["Key"] = key, ["Upload"] = upload }, at ?? OnboardedAt.AddHours(4)));
 
     private const string UploadA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string UploadB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -710,5 +710,20 @@ public class ManagingAccountTests
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-output-failure.json", [], OnboardedAt.AddHours(5)));
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-output-failure.json", new Dictionary<string, dynamic?> { ["Reason"] = "another" }, OnboardedAt.AddHours(6)));
         Assert.That(Of<OutputFailureRecordedV1>().Select(e => e.Reason), Is.EqualTo(new[] { "the store refused its output" }));
+    }
+
+    [Test]
+    public void A_delete_of_an_older_upload_after_a_re_store_is_ignored_and_a_close_still_takes_deletions_but_no_store()
+    {
+        Onboard();
+        Stored("data/a.csv", 1000, UploadA);
+        Stored("data/a.csv", 400, UploadB);
+        Deleted("data/a.csv", UploadA);
+        Assert.That(Of<ObjectDeletedV1>(), Is.Empty);
+        Close();
+        Stored("data/b.csv", 5, "cccccccccccccccccccccccccccccccc");
+        Deleted("data/a.csv", UploadB);
+        Assert.That(Of<ObjectDeletedV1>().Select(e => (e.Key, e.Bytes)), Is.EqualTo(new[] { ("data/a.csv", 400L) }));
+        Assert.That(Of<ObjectStoredV1>(), Has.Count.EqualTo(2));
     }
 }
