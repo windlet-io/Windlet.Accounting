@@ -1,0 +1,12 @@
+{
+  "id": "a5000000-0000-4000-8000-000000000002",
+  "time": "2026-10-29T10:00:00.000Z",
+  "type": "RecordObjectDeleted",
+  "source": "accounting",
+  "dataSchema": "record-object-deleted/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "Key": "data/train.csv"
+  }
+}

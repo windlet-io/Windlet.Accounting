@@ -23,6 +23,11 @@ public class ManagingAccount : AggregateBase
     private bool _isClosed;
     /// <summary>Every key hash the account has held: a claim redelivered for one of them is the same claim again, whatever came since.</summary>
     private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _objects = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
+    public long StoredBytes => _objects.Values.Sum();
+    public const int KeyMaxLength = 512;
     private const int FeedbackMaxLength = 4000;
     private const int CloseReasonMaxLength = 200;
 
@@ -37,6 +42,9 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<SupportReplyPostedV1>(Apply);
         RegisterTransition<SupportReplyPostedV2>(Apply);
         RegisterTransition<AccountClosedV1>(Apply);
+        RegisterTransition<ObjectStoredV1>(Apply);
+        RegisterTransition<ObjectDeletedV1>(Apply);
+        RegisterTransition<OutputFailureRecordedV1>(evt => _failedOutputs.Add(evt.Order));
     }
 
     public static ManagingAccount Create() => new();
@@ -84,6 +92,42 @@ public class ManagingAccount : AggregateBase
     {
         _identity?.ClearApiKey();
         _isClosed = true;
+    }
+
+    private void Apply(ObjectStoredV1 evt)
+    {
+        _objects[evt.Key] = evt.Bytes;
+        _uploads.Add(evt.Upload);
+    }
+
+    private void Apply(ObjectDeletedV1 evt) => _objects.Remove(evt.Key);
+
+    public void RecordObjectStored(RecordObjectStored cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (_identity == null || _isClosed || cmd.Bytes < 0) return;
+        if (string.IsNullOrWhiteSpace(cmd.Key) || cmd.Key.Length > KeyMaxLength || string.IsNullOrWhiteSpace(cmd.Upload) || _uploads.Contains(cmd.Upload)) return;
+        _objects.TryGetValue(cmd.Key, out var replaced);
+        RaiseEvent(new ObjectStoredV1(cmd.Key, cmd.Bytes, replaced, cmd.Upload, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    public void RecordObjectDeleted(RecordObjectDeleted cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (_identity == null || _isClosed || !_objects.TryGetValue(cmd.Key ?? string.Empty, out var held)) return;
+        RaiseEvent(new ObjectDeletedV1(cmd.Key!, held, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    public void RecordOutputFailure(RecordOutputFailure cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (_identity == null || _isClosed || _failedOutputs.Contains(cmd.Order)) return;
+        var reason = InputText.Sanitise(cmd.Reason, CloseReasonMaxLength);
+        if (reason is null) return;
+        RaiseEvent(new OutputFailureRecordedV1(cmd.Order, reason, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
     /// <summary>A key is a person's: an organisation takes none through these commands (spec#123 decision 2 gives it keys of its own, minted with role ids).</summary>

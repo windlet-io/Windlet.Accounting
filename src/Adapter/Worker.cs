@@ -138,6 +138,15 @@ public class Worker
                 case RevokeApiKey revokeApiKey:
                     aggregate = Handle(revokeApiKey);
                     break;
+                case RecordObjectStored recordStored:
+                    aggregate = OnAccount(recordStored.Metadata["$correlationId"], nameof(RecordObjectStored), a => a.RecordObjectStored(recordStored, _options.UtcNow()));
+                    break;
+                case RecordObjectDeleted recordDeleted:
+                    aggregate = OnAccount(recordDeleted.Metadata["$correlationId"], nameof(RecordObjectDeleted), a => a.RecordObjectDeleted(recordDeleted, _options.UtcNow()));
+                    break;
+                case RecordOutputFailure recordFailure:
+                    aggregate = OnAccount(recordFailure.Metadata["$correlationId"], nameof(RecordOutputFailure), a => a.RecordOutputFailure(recordFailure, _options.UtcNow()));
+                    break;
                 case SetPlatformSetting setPlatformSetting:
                     aggregate = Handle(setPlatformSetting);
                     break;
@@ -263,6 +272,18 @@ public class Worker
     {
         var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         aggregate.PostSupportReply(command);
+        return aggregate;
+    }
+
+    private IAggregate? OnAccount(string accountId, string command, Action<Domain.Aggregates.ManagingAccount> decide)
+    {
+        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(accountId);
+        if (aggregate is null)
+        {
+            _logger.LogInformation("{Command} for an unknown account — ignored", command);
+            return NoOp();
+        }
+        decide(aggregate);
         return aggregate;
     }
 

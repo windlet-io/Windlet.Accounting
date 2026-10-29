@@ -659,4 +659,56 @@ public class ManagingAccountTests
         Assert.That(rebuilt.AggregateId, Is.EqualTo(OrganisationId));
         Assert.That(rebuilt.UncommitedEvents(), Is.Empty);
     }
+
+    private void Stored(string key, long bytes, string upload, DateTime? at = null) =>
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-stored.json", new Dictionary<string, dynamic?> { ["Key"] = key, ["Bytes"] = bytes, ["Upload"] = upload }, at ?? OnboardedAt.AddHours(3)));
+    private void Deleted(string key, DateTime? at = null) =>
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-deleted.json", new Dictionary<string, dynamic?> { ["Key"] = key }, at ?? OnboardedAt.AddHours(4)));
+
+    private const string UploadA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private const string UploadB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    [Test]
+    public void An_object_stored_is_recorded_once_per_upload_and_a_replaced_key_carries_the_bytes_it_replaced()
+    {
+        Onboard();
+        Stored("data/a.csv", 1000, UploadA);
+        Stored("data/a.csv", 1000, UploadA);
+        Stored("data/a.csv", 400, UploadB);
+
+        var stored = Of<ObjectStoredV1>();
+        Assert.That(stored.Select(e => (e.Key, e.Bytes, e.ReplacedBytes, e.Upload)), Is.EqualTo(new[] { ("data/a.csv", 1000L, 0L, UploadA), ("data/a.csv", 400L, 1000L, UploadB) }));
+        Assert.That(stored[0].Metadata["tenant-id"], Is.EqualTo(TenantId));
+    }
+
+    [Test]
+    public void An_object_deleted_carries_the_bytes_the_account_held_and_only_when_it_held_it()
+    {
+        Onboard();
+        Deleted("data/a.csv");
+        Stored("data/a.csv", 1000, UploadA);
+        Deleted("data/a.csv");
+        Deleted("data/a.csv");
+        Assert.That(Of<ObjectDeletedV1>().Select(e => (e.Key, e.Bytes)), Is.EqualTo(new[] { ("data/a.csv", 1000L) }));
+    }
+
+    [Test]
+    public void Storage_is_not_recorded_for_an_unknown_or_a_closed_account()
+    {
+        Stored("data/a.csv", 1000, UploadA);
+        Assert.That(_repo.EventStore, Is.Empty, "no account");
+        Onboard();
+        Close();
+        Stored("data/a.csv", 1000, UploadA);
+        Assert.That(Of<ObjectStoredV1>(), Is.Empty);
+    }
+
+    [Test]
+    public void The_reason_an_output_failed_is_recorded_once_per_order()
+    {
+        Onboard();
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-output-failure.json", [], OnboardedAt.AddHours(5)));
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-output-failure.json", new Dictionary<string, dynamic?> { ["Reason"] = "another" }, OnboardedAt.AddHours(6)));
+        Assert.That(Of<OutputFailureRecordedV1>().Select(e => e.Reason), Is.EqualTo(new[] { "the store refused its output" }));
+    }
 }

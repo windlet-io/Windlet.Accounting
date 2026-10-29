@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RecordObjectDeleted",
+  "description": "Records that an object of the account's storage is deleted, sent with the platform's credential by the API once the store no longer holds it. A key the account does not hold: nothing. The fact carries the bytes the account held for it. Produces: ObjectDeletedV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose prefix held the object." },
+    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 512, "description": "The object's key, relative to the account's prefix." }
+  },
+  "required": ["TenantId", "Key"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "platform"
+}

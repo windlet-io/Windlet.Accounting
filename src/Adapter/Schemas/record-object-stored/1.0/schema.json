@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RecordObjectStored",
+  "description": "Records that an object of the account's storage is stored, sent with the platform's credential by the API once it has completed the upload and read the object's size. A key already stored is replaced: the fact carries the bytes it replaced, so the account's usage counts the key once. An upload recorded already, or a closed account: nothing. Produces: ObjectStoredV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose prefix holds the object." },
+    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 512, "description": "The object's key, relative to the account's prefix." },
+    "Bytes": { "type": "integer", "minimum": 0, "description": "The object's size, read from the store." },
+    "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored it: a repeat of the same upload records once." }
+  },
+  "required": ["TenantId", "Key", "Bytes", "Upload"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "platform"
+}
