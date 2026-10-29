@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose prefix holds the object." },
-    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 512, "description": "The object's key, relative to the account's prefix." },
+    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "The object's key, relative to the account's prefix." },
     "Bytes": { "type": "integer", "minimum": 0, "description": "The object's size, read from the store." },
     "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored it: a repeat of the same upload records once." }
   },

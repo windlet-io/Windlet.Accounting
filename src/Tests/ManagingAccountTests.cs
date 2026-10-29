@@ -726,4 +726,13 @@ public class ManagingAccountTests
         Assert.That(Of<ObjectDeletedV1>().Select(e => (e.Key, e.Bytes)), Is.EqualTo(new[] { ("data/a.csv", 400L) }));
         Assert.That(Of<ObjectStoredV1>(), Has.Count.EqualTo(2));
     }
+
+    [Test]
+    public void An_object_key_past_256_bytes_is_not_recorded()
+    {
+        Onboard();
+        Bare().Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-stored.json", new Dictionary<string, dynamic?> { ["Key"] = new string('a', 257) }, OnboardedAt.AddHours(3)));
+        Stored(new string('b', 256), 1, UploadA);
+        Assert.That(Of<ObjectStoredV1>().Select(e => e.Key.Length), Is.EqualTo(new[] { 256 }));
+    }
 }

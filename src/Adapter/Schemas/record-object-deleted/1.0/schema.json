@@ -5,7 +5,7 @@
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose prefix held the object." },
-    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 512, "description": "The object's key, relative to the account's prefix." },
+    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "The object's key, relative to the account's prefix." },
     "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored the object being deleted: a delete for any other upload of the key (a redelivery after the key was stored again) is ignored." }
   },
   "required": ["TenantId", "Key", "Upload"],

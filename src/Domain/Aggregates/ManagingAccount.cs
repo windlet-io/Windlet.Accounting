@@ -27,7 +27,7 @@ public class ManagingAccount : AggregateBase
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
-    public const int KeyMaxLength = 512;
+    public const int KeyMaxLength = 256;
     private const int FeedbackMaxLength = 4000;
     private const int CloseReasonMaxLength = 200;
 
