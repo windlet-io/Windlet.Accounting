@@ -150,6 +150,9 @@ public class Worker
                 case SetPlatformSetting setPlatformSetting:
                     aggregate = Handle(setPlatformSetting);
                     break;
+                case SetSetting setSetting:
+                    aggregate = OnAccount(setSetting.Metadata["$correlationId"], nameof(SetSetting), a => a.SetSetting(setSetting, _options.UtcNow()));
+                    break;
             }
 
             if (aggregate == null)

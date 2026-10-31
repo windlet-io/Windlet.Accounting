@@ -40,6 +40,7 @@ KurrentDB
 | | `submit-feedback` | the account | `FeedbackSubmittedV1` |
 | | `post-support-reply`, `submit-support-reply` | the platform; an administrator | `SupportReplyPostedV1`, `SupportReplyPostedV2` |
 | | `close-account` | the person, signed in | `AccountClosedV1` |
+| | `set-setting` (one of the account's own settings, each its own timeline; the API's catalogue says which and what values) | the person, signed in, or the account's agent | `TenantSettingSetV1`, only when the value changes |
 | | `record-object-stored`, `record-object-deleted` (names the upload it deletes; still taken after close, which deletes the prefix) | the platform, once the API has completed an upload or deleted an object in the account's prefix (spec#150) | `ObjectStoredV1` (once per upload, with the bytes a replaced key held), `ObjectDeletedV1` (with the bytes held) |
 | | `record-output-failure` | the platform, when the market recorded `OutputFailed` | `OutputFailureRecordedV1`, once per order: the reason, for the credit the bill will give |
 | `Registering` (the registration id, the agent's device code) | `request-registration`, `claim-registration` | the platform's device and token endpoints | `RegistrationRequestedV1`, `RegistrationClaimedV1` (and `ApiKeyGeneratedV1` on the account) |

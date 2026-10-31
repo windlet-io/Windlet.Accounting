@@ -51,4 +51,7 @@ public partial class ConfiguringPlatform : AggregateBase
 
     [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+\z")]
     private static partial Regex SettingName();
+
+    /// <summary>A setting's name: dotted lowercase words, as every catalogue names one, the account's settings included.</summary>
+    public static bool IsSettingName(string name) => SettingName().IsMatch(name);
 }

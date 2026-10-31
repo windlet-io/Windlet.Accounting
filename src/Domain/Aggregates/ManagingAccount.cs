@@ -26,6 +26,7 @@ public class ManagingAccount : AggregateBase
     private readonly Dictionary<string, (long Bytes, string Upload)> _objects = new(StringComparer.Ordinal);
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Value, DateTime SetAt)> _settings = new(StringComparer.Ordinal);
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 256;
     private const int FeedbackMaxLength = 4000;
@@ -45,6 +46,7 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<ObjectStoredV1>(Apply);
         RegisterTransition<ObjectDeletedV1>(Apply);
         RegisterTransition<OutputFailureRecordedV1>(evt => _failedOutputs.Add(evt.Order));
+        RegisterTransition<TenantSettingSetV1>(evt => _settings[evt.Name] = (evt.Value, evt.SetAt));
     }
 
     public static ManagingAccount Create() => new();
@@ -198,6 +200,30 @@ public class ManagingAccount : AggregateBase
 
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         RaiseEvent(new BillingIdentitySetV1(billing.LegalName, billing.RegistrationNumber, billing.AddressLines, billing.Country, billing.BillingEmail, at, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// One of the account's own settings (behavioralstate/spec#148 decision 9), each its own timeline: a value it already
+    /// holds, or a command stamped at or before that setting's last change, appends nothing; a closed account takes none.
+    /// What a setting means and the values it takes are the edge's catalogue, which refuses in words first.
+    /// </summary>
+    public void SetSetting(SetSetting cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+
+        if (_identity == null || _isClosed)
+            return;
+        if (cmd.Name is not { Length: <= ConfiguringPlatform.NameMaxLength } || !ConfiguringPlatform.IsSettingName(cmd.Name))
+            return;
+        var value = InputText.Sanitise(cmd.Value, ConfiguringPlatform.ValueMaxLength)?.Trim();
+        if (string.IsNullOrEmpty(value))
+            return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (_settings.TryGetValue(cmd.Name, out var held) && (at <= held.SetAt || string.Equals(held.Value, value, StringComparison.Ordinal)))
+            return;
+        RaiseEvent(new TenantSettingSetV1(cmd.Name, value, at, cmd.Metadata));
     }
 
     public void SubmitFeedback(SubmitFeedback cmd)
