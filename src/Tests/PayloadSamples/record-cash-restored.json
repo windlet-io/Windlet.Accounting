@@ -1,0 +1,17 @@
+{
+  "id": "c2000000-0000-4000-8000-0000000000c4",
+  "time": "2026-11-01T10:00:00.000Z",
+  "type": "RecordCashRestored",
+  "source": "accounting",
+  "dataSchema": "record-cash-restored/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "SenderId": "payment-webhook",
+    "SenderKind": "system",
+    "Ref": "dp_1",
+    "Amount": 20000000,
+    "Reason": "the dispute was won",
+    "At": "2026-11-01T11:00:00Z"
+  }
+}

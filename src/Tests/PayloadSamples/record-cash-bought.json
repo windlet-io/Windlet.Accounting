@@ -1,0 +1,21 @@
+{
+  "id": "c2000000-0000-4000-8000-0000000000c2",
+  "time": "2026-11-01T10:00:00.000Z",
+  "type": "RecordCashBought",
+  "source": "accounting",
+  "dataSchema": "record-cash-bought/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "SenderId": "payment-webhook",
+    "SenderKind": "system",
+    "PaymentRef": "pay_1",
+    "Amount": 50000000,
+    "Currency": "EUR",
+    "Kind": "top-up",
+    "CustomerRef": "cus_1",
+    "InvoiceRef": "in_1",
+    "BoughtBy": "9a1b2c3d-0000-4000-8000-00000000aa01",
+    "At": "2026-11-01T09:59:58Z"
+  }
+}

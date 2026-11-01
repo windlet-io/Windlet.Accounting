@@ -29,11 +29,13 @@ public class Application : IHostedService
     private readonly IHostApplicationLifetime? _lifetime;
     private readonly Domain.Services.IEmailDelivery? _email;
     private readonly MailPause _mailPause = new();
+    private readonly Domain.Services.IPaymentProvider? _payments;
 
-    public Application(IConnectionFactory connectionFactory, Settings settings, ILogger<Application> logger, IHostApplicationLifetime? lifetime = null, Domain.Services.IEmailDelivery? email = null)
+    public Application(IConnectionFactory connectionFactory, Settings settings, ILogger<Application> logger, IHostApplicationLifetime? lifetime = null, Domain.Services.IEmailDelivery? email = null, Domain.Services.IPaymentProvider? payments = null)
     {
         _lifetime = lifetime;
         _email = email;
+        _payments = payments;
         _settings = settings;
         _connectionFactory = connectionFactory;
         _logger = logger;
@@ -109,7 +111,7 @@ public class Application : IHostedService
 
                     _domainRepository = new EventStoreDomainRepository(_settings.EventCategory, SharedKurrentDbClient.BuildClient(_settings));
                     _worker = new Worker(_domainRepository,
-                        new WorkerOptions { RegistrationTtl = TimeSpan.FromMinutes(Math.Max(1, _settings.RegistrationTtlMinutes)), Email = _email, SiteUrl = _settings.PublicAppUrl, MailPause = _mailPause },
+                        new WorkerOptions { RegistrationTtl = TimeSpan.FromMinutes(Math.Max(1, _settings.RegistrationTtlMinutes)), Email = _email, Payments = _payments, SiteUrl = _settings.PublicAppUrl, MailPause = _mailPause },
                         _logger, _schemas);
                     if (message != null)
                     {

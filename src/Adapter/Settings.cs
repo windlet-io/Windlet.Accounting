@@ -34,6 +34,9 @@ public class Settings
     public string MailgunFrom { get; set; } = string.Empty;
     [ConfigurationKeyName("MAILGUN_API_KEY")]
     public string MailgunApiKey { get; set; } = string.Empty;
+    /// <summary>The payment provider's restricted key for what this component calls: refunds. Without it no refund is asked for (logged).</summary>
+    [ConfigurationKeyName("PAYMENTS_API_KEY")]
+    public string PaymentsApiKey { get; set; } = string.Empty;
     /// <summary>The site an email links to.</summary>
     [ConfigurationKeyName("PUBLIC_APP_URL")]
     public string PublicAppUrl { get; set; } = "https://windlet.io";

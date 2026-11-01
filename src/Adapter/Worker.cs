@@ -18,6 +18,8 @@ public class WorkerOptions
     public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
     /// <summary>The mail provider; null while the platform has no sending key, and an invitation's email then waits, unrecorded.</summary>
     public Domain.Services.IEmailDelivery? Email { get; set; }
+    /// <summary>The payment provider; null while the platform has no key for it, and a refund then waits for an administrator to ask again.</summary>
+    public Domain.Services.IPaymentProvider? Payments { get; set; }
     /// <summary>The site an email links to.</summary>
     public string SiteUrl { get; set; } = "https://windlet.io";
     /// <summary>When the provider may be tried again: the host keeps one across the messages, which each get a Worker of their own.</summary>
@@ -195,6 +197,18 @@ public class Worker
                     break;
                 case GrantCash grantCash:
                     aggregate = Handle(grantCash);
+                    break;
+                case RecordCashBought recordBought:
+                    aggregate = OnFunding(recordBought.Metadata["$correlationId"], a => a.RecordBought(recordBought));
+                    break;
+                case RecordCashTakenBack recordTakenBack:
+                    aggregate = OnFunding(recordTakenBack.Metadata["$correlationId"], a => a.RecordTakenBack(recordTakenBack));
+                    break;
+                case RecordCashRestored recordRestored:
+                    aggregate = OnFunding(recordRestored.Metadata["$correlationId"], a => a.RecordRestored(recordRestored));
+                    break;
+                case RefundCash refundCash:
+                    aggregate = Handle(refundCash);
                     break;
                 case SetSetting setSetting:
                     aggregate = OnAccount(setSetting.Metadata["$correlationId"], nameof(SetSetting), a => a.SetSetting(setSetting, _options.UtcNow()));
@@ -679,6 +693,31 @@ public class Worker
     {
         var aggregate = TryGet<Domain.Aggregates.Funding>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.Funding.Create();
         aggregate.Grant(command, _options.UtcNow());
+        return aggregate;
+    }
+
+    private IAggregate OnFunding(string id, Action<Domain.Aggregates.Funding> decide)
+    {
+        var aggregate = TryGet<Domain.Aggregates.Funding>(id) ?? Domain.Aggregates.Funding.Create();
+        decide(aggregate);
+        return aggregate;
+    }
+
+    /// <summary>The provider is called inside the handler, through the seam: without its settings it is logged, and an administrator asks again once it has them.</summary>
+    private IAggregate Handle(RefundCash command)
+    {
+        var aggregate = TryGet<Domain.Aggregates.Funding>(command.Metadata["$correlationId"]);
+        if (aggregate is null)
+        {
+            _logger.LogInformation("RefundCash for an account that holds no cash — ignored");
+            return NoOp();
+        }
+        if (_options.Payments is null)
+        {
+            _logger.LogError("RefundCash: not asked, the platform has no payment settings (PAYMENTS_API_KEY)");
+            return aggregate;
+        }
+        aggregate.Refund(command, _options.Payments);
         return aggregate;
     }
 

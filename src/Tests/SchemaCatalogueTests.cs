@@ -32,7 +32,7 @@ public class SchemaCatalogueTests
         var schemas = SchemaFiles.Select(SchemaIdOf).Order().ToList();
         var mappers = MapperSchemaIds.Order().ToList();
         Assert.That(schemas, Is.EqualTo(mappers), "a command exists only when it has a schema, and a schema only for a command the Worker handles");
-        Assert.That(schemas, Has.Count.EqualTo(33));
+        Assert.That(schemas, Has.Count.EqualTo(37));
         Assert.That(SchemaCatalogue.FromDirectory().Ids.Order(), Is.EqualTo(schemas));
     }
 
@@ -72,9 +72,9 @@ public class SchemaCatalogueTests
         {
             foreach (var person in new[] { "close-account/1.0", "generate-api-key/1.0", "approve-registration/1.0", "deny-registration/1.0", "approve-admin-registration/1.0", "deny-admin-registration/1.0" })
                 Assert.That(bySender[person], Is.EqualTo("person"), person);
-            foreach (var platform in new[] { "onboard-individual/1.0", "request-registration/1.0", "claim-registration/1.0", "request-admin-registration/1.0", "claim-admin-registration/1.0", "post-support-reply/1.0" })
+            foreach (var platform in new[] { "onboard-individual/1.0", "request-registration/1.0", "claim-registration/1.0", "request-admin-registration/1.0", "claim-admin-registration/1.0", "post-support-reply/1.0", "record-cash-bought/1.0", "record-cash-taken-back/1.0", "record-cash-restored/1.0" })
                 Assert.That((byScope[platform], bySender[platform]), Is.EqualTo(("platform", (string?)null)), platform);
-            foreach (var admin in new[] { "approve-admin-registration/1.0", "deny-admin-registration/1.0", "revoke-admin-key/1.0", "submit-support-reply/1.0", "set-platform-setting/1.0", "grant-cash/1.0" })
+            foreach (var admin in new[] { "approve-admin-registration/1.0", "deny-admin-registration/1.0", "revoke-admin-key/1.0", "submit-support-reply/1.0", "set-platform-setting/1.0", "grant-cash/1.0", "refund-cash/1.0" })
                 Assert.That(byScope[admin], Is.EqualTo("admin"), admin);
         });
     }

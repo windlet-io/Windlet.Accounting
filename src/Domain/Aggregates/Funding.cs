@@ -18,15 +18,27 @@ public partial class Funding : AggregateBase
     public const int ReasonMaxLength = 256;
     /// <summary>The most one grant holds, a million in the currency: a mistyped amount is not cash anyone meant to give.</summary>
     public const long MaxGrant = 1_000_000_000_000;
+    /// <summary>The most one fact of the provider's moves: no purchase comes near it, and past it the figure is not one anyone paid.</summary>
+    public const long MaxAmount = 1_000_000_000_000;
+    /// <summary>A purchase through the provider's payment page: the one kind until automatic top-up.</summary>
+    public const string TopUp = "top-up";
 
     private string _id = string.Empty;
     public override string AggregateId => _id;
 
     private readonly HashSet<string> _grants = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _bought = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Reversal> _reversals = new(StringComparer.Ordinal);
+
+    /// <summary>Cash taken back under a Ref: the payment it reverses, how much, and whether it came back.</summary>
+    private sealed record Reversal(string PaymentRef, long Amount, bool Restored);
 
     public Funding()
     {
         RegisterTransition<CashGrantedV1>(Apply);
+        RegisterTransition<CashBoughtV1>(Apply);
+        RegisterTransition<CashTakenBackV1>(Apply);
+        RegisterTransition<CashRestoredV1>(Apply);
     }
 
     public static Funding Create() => new();
@@ -35,6 +47,79 @@ public partial class Funding : AggregateBase
     {
         _id = evt.Metadata["$correlationId"];
         _grants.Add(evt.GrantId);
+    }
+
+    private void Apply(CashBoughtV1 evt)
+    {
+        _id = evt.Metadata["$correlationId"];
+        _bought[evt.PaymentRef] = evt.Amount;
+    }
+
+    private void Apply(CashTakenBackV1 evt)
+    {
+        _id = evt.Metadata["$correlationId"];
+        _reversals[evt.Ref] = new Reversal(evt.PaymentRef, evt.Amount, false);
+    }
+
+    private void Apply(CashRestoredV1 evt)
+    {
+        _id = evt.Metadata["$correlationId"];
+        _reversals[evt.Ref] = _reversals[evt.Ref] with { Restored = true };
+    }
+
+    /// <summary>A payment the provider confirmed, once per PaymentRef, whether the account is still open or not.</summary>
+    public void RecordBought(RecordCashBought cmd)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+        if (!Reference(cmd.PaymentRef) || !Reference(cmd.CustomerRef) || cmd.InvoiceRef is not null && !Reference(cmd.InvoiceRef)) return;
+        if (cmd.Amount is <= 0 or > MaxAmount || !Currency().IsMatch(cmd.Currency ?? string.Empty) || cmd.Kind != TopUp || cmd.At <= DateTime.UnixEpoch) return;
+        var by = InputText.Sanitise(cmd.BoughtBy, 256);
+        if (by is null || _bought.ContainsKey(cmd.PaymentRef)) return;
+        RaiseEvent(new CashBoughtV1(cmd.PaymentRef, cmd.Amount, cmd.Currency!, cmd.Kind, cmd.CustomerRef, cmd.InvoiceRef, by, cmd.At, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// A refund or a dispute's withdrawal, once per Ref. Taken even before its payment is read here, since the provider keeps no order between its
+    /// messages, and it can leave the balance negative (spec#203's decision 13).
+    /// </summary>
+    public void RecordTakenBack(RecordCashTakenBack cmd)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+        if (!Reference(cmd.Ref) || !Reference(cmd.PaymentRef) || cmd.Amount is <= 0 or > MaxAmount || cmd.At <= DateTime.UnixEpoch) return;
+        var reason = InputText.Sanitise(cmd.Reason, ReasonMaxLength);
+        if (reason is null || _reversals.ContainsKey(cmd.Ref)) return;
+        RaiseEvent(new CashTakenBackV1(cmd.Ref, cmd.PaymentRef, cmd.Amount, reason, cmd.At, cmd.Metadata));
+    }
+
+    /// <summary>Cash that came back, once, and only what was taken back under that Ref: the edge sends the taking first, so the provider's order cannot lose it.</summary>
+    public void RecordRestored(RecordCashRestored cmd)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+        if (!Reference(cmd.Ref) || cmd.Amount <= 0 || cmd.At <= DateTime.UnixEpoch) return;
+        var reason = InputText.Sanitise(cmd.Reason, ReasonMaxLength);
+        if (reason is null || !_reversals.TryGetValue(cmd.Ref, out var taken) || taken.Restored || cmd.Amount > taken.Amount) return;
+        RaiseEvent(new CashRestoredV1(cmd.Ref, cmd.Amount, reason, cmd.At, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// Asks the provider to give back what a payment bought, through the seam: only cash this account bought by that payment and still holds of it, so
+    /// granted cash is never refunded. It appends nothing: the provider's webhook tells what left.
+    /// </summary>
+    public void Refund(RefundCash cmd, IPaymentProvider provider)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(provider, nameof(provider));
+        var reason = InputText.Sanitise(cmd.Reason, ReasonMaxLength);
+        if (reason is null || !Reference(cmd.RefundId) || !_bought.TryGetValue(cmd.PaymentRef ?? string.Empty, out var bought)) return;
+        var left = bought - _reversals.Values.Where(r => r.PaymentRef == cmd.PaymentRef && !r.Restored).Sum(r => r.Amount);
+        if (left <= 0 || cmd.Amount is <= 0 || cmd.Amount > left) return;
+        provider.Refund(new PaymentRefund(cmd.TenantId, cmd.PaymentRef!, cmd.Amount, cmd.RefundId, reason));
     }
 
     public void Grant(GrantCash cmd, DateTime utcNow)
@@ -50,6 +135,14 @@ public partial class Funding : AggregateBase
         RaiseEvent(new CashGrantedV1(cmd.GrantId, cmd.Amount, reason, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
+    private static bool Reference(string? value) => value is not null && ReferenceShape().IsMatch(value);
+
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z")]
     private static partial Regex GrantIdShape();
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,254}\z")]
+    private static partial Regex ReferenceShape();
+
+    [GeneratedRegex(@"^[A-Z]{3}\z")]
+    private static partial Regex Currency();
 }

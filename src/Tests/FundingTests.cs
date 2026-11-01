@@ -35,7 +35,44 @@ public class FundingTests
     }
 
     private List<CashGrantedV1> Events =>
-        _repo.EventStore.TryGetValue(Tenant, out var e) ? e.Cast<CashGrantedV1>().ToList() : [];
+        _repo.EventStore.TryGetValue(Tenant, out var e) ? e.OfType<CashGrantedV1>().ToList() : [];
+
+    private List<T> Facts<T>() => _repo.EventStore.TryGetValue(Tenant, out var e) ? e.OfType<T>().ToList() : [];
+
+    private void Bought(string paymentRef = "pay_1", long amount = 50_000_000, Worker? worker = null, Dictionary<string, dynamic?>? edits = null)
+    {
+        var all = new Dictionary<string, dynamic?> { ["PaymentRef"] = paymentRef, ["Amount"] = amount };
+        foreach (var (k, v) in edits ?? []) all[k] = v;
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/record-cash-bought.json", all, GrantedAt));
+    }
+
+    private void TakenBack(string reference = "re_1", long amount = 20_000_000, string paymentRef = "pay_1", Worker? worker = null, string? reason = null)
+    {
+        var edits = new Dictionary<string, dynamic?> { ["Ref"] = reference, ["Amount"] = amount, ["PaymentRef"] = paymentRef };
+        if (reason is not null) edits["Reason"] = reason;
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/record-cash-taken-back.json", edits, GrantedAt));
+    }
+
+    private void Restored(string reference = "re_1", long amount = 20_000_000, Worker? worker = null) =>
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/record-cash-restored.json", new Dictionary<string, dynamic?> { ["Ref"] = reference, ["Amount"] = amount }, GrantedAt));
+
+    private sealed class FakePayments : Domain.Services.IPaymentProvider
+    {
+        public List<Domain.Services.PaymentRefund> Asked { get; } = [];
+        public void Refund(Domain.Services.PaymentRefund refund) => Asked.Add(refund);
+    }
+
+    private (Worker Worker, FakePayments Payments) WithPayments()
+    {
+        var payments = new FakePayments();
+        return (new Worker(_repo, new WorkerOptions { UtcNow = () => GrantedAt, Payments = payments }, NullLogger.Instance, SchemaCatalogue.FromDirectory()), payments);
+    }
+
+    private static void AskRefund(Worker worker, long? amount = 20_000_000, string paymentRef = "pay_1", string refundId = "refund-1")
+    {
+        var edits = new Dictionary<string, dynamic?> { ["Amount"] = amount, ["PaymentRef"] = paymentRef, ["RefundId"] = refundId };
+        worker.Process(Helpers.BuildCloudRequest("./PayloadSamples/refund-cash.json", edits, GrantedAt));
+    }
 
     [Test]
     public void A_grant_is_one_fact_on_the_tenants_stream_its_administrator_the_sender_in_its_metadata()
@@ -111,4 +148,159 @@ public class FundingTests
 
         Assert.That(Events, Is.Empty);
     }
+
+    [Test]
+    public void A_payment_the_provider_confirmed_is_one_fact_with_its_references_taken_once_by_its_payment_ref()
+    {
+        Bought();
+        Bought();
+        Bought(amount: 1);
+
+        var evt = Facts<CashBoughtV1>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That((evt.PaymentRef, evt.Amount, evt.Currency, evt.Kind, evt.CustomerRef, evt.InvoiceRef), Is.EqualTo(("pay_1", 50_000_000L, "EUR", "top-up", "cus_1", (string?)"in_1")));
+            Assert.That((evt.BoughtBy, evt.At), Is.EqualTo(("9a1b2c3d-0000-4000-8000-00000000aa01", new DateTime(2026, 11, 1, 9, 59, 58, DateTimeKind.Utc))));
+            Assert.That((evt.Metadata[Sender.IdKey], evt.Metadata[Sender.KindKey]), Is.EqualTo(("payment-webhook", "system")));
+            Assert.That(evt.Metadata["$correlationId"], Is.EqualTo(Tenant));
+        });
+    }
+
+    [Test]
+    public void A_refund_or_a_dispute_takes_cash_back_once_per_ref_and_a_restoration_once_only_what_was_taken()
+    {
+        Bought();
+        TakenBack("dp_1");
+        TakenBack("dp_1");
+        Restored("dp_1");
+        Restored("dp_1");
+        Restored("dp_never");
+        TakenBack("re_2", 1_000_000);
+        Restored("re_2", 2_000_000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Facts<CashTakenBackV1>().Select(e => (e.Ref, e.PaymentRef, e.Amount)), Is.EqualTo(new[] { ("dp_1", "pay_1", 20_000_000L), ("re_2", "pay_1", 1_000_000L) }));
+            Assert.That(Facts<CashRestoredV1>().Select(e => (e.Ref, e.Amount)), Is.EqualTo(new[] { ("dp_1", 20_000_000L) }), "never more than was taken, nor what was not");
+        });
+    }
+
+    [Test]
+    public void Money_taken_back_is_taken_whatever_the_order_the_provider_tells_it_and_can_leave_more_than_the_account_holds()
+    {
+        TakenBack("re_1", 80_000_000);
+
+        Assert.That(Facts<CashTakenBackV1>().Single().Amount, Is.EqualTo(80_000_000));
+    }
+
+    [Test]
+    public void Behind_the_schema_the_aggregate_drops_a_money_fact_it_cannot_take_silently()
+    {
+        var bare = new Worker(_repo, new WorkerOptions { UtcNow = () => GrantedAt }, NullLogger.Instance);
+
+        Bought(amount: 0, worker: bare);
+        Bought(amount: 1_000_000_000_001, worker: bare);
+        Bought("with space", worker: bare);
+        Bought("pay_2", worker: bare, edits: new() { ["Currency"] = "eur" });
+        Bought("pay_3", worker: bare, edits: new() { ["Kind"] = "gift" });
+        Bought("pay_4", worker: bare, edits: new() { ["BoughtBy"] = " " });
+        Bought("pay_5", worker: bare, edits: new() { ["CustomerRef"] = "" });
+        TakenBack(amount: 0, worker: bare);
+        TakenBack("with space", worker: bare);
+        TakenBack(reason: " ", worker: bare);
+        Restored(amount: 0, worker: bare);
+
+        Assert.That(_repo.EventStore, Is.Empty);
+    }
+
+    [Test]
+    public void The_schema_refuses_a_money_fact_by_name()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Assert.Throws<ArgumentException>(() => Bought(amount: 0))!.Message, Does.Contain("Amount"));
+            Assert.That(Assert.Throws<ArgumentException>(() => Bought("two\n"))!.Message, Does.Contain("PaymentRef"));
+            Assert.That(Assert.Throws<ArgumentException>(() => Bought(edits: new() { ["Kind"] = "gift" }))!.Message, Does.Contain("Kind"));
+            Assert.That(Assert.Throws<ArgumentException>(() => TakenBack(amount: 0))!.Message, Does.Contain("Amount"));
+            Assert.That(Assert.Throws<ArgumentException>(() => Restored(amount: 0))!.Message, Does.Contain("Amount"));
+        });
+        Assert.That(_repo.EventStore, Is.Empty);
+    }
+
+    [Test]
+    public void A_refund_asks_the_provider_for_what_the_payment_still_holds_and_appends_nothing()
+    {
+        var (worker, payments) = WithPayments();
+        Bought();
+
+        AskRefund(worker, 20_000_000);
+
+        var asked = payments.Asked.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That((asked.TenantId, asked.PaymentRef, asked.Amount, asked.RefundId, asked.Reason), Is.EqualTo((Tenant, "pay_1", (long?)20_000_000, "refund-1", "refunded on request")));
+            Assert.That(_repo.EventStore[Tenant], Has.Count.EqualTo(1), "only the purchase: the webhook records what left");
+        });
+    }
+
+    [Test]
+    public void A_refund_never_asks_past_what_the_payment_holds_and_a_restored_dispute_gives_it_back()
+    {
+        var (worker, payments) = WithPayments();
+        Bought();
+        TakenBack("dp_1", 50_000_000);
+
+        AskRefund(worker, 1);
+        AskRefund(worker, null);
+        Assert.That(payments.Asked, Is.Empty);
+
+        Restored("dp_1", 50_000_000);
+        AskRefund(worker, 50_000_001);
+        Assert.That(payments.Asked, Is.Empty);
+        AskRefund(worker, null);
+        Assert.That(payments.Asked.Single().Amount, Is.Null, "all that is left");
+    }
+
+    [Test]
+    public void Granted_cash_or_a_payment_it_never_bought_is_never_refunded_and_an_account_with_no_cash_asks_nothing()
+    {
+        var (worker, payments) = WithPayments();
+        AskRefund(worker);
+        Grant();
+        AskRefund(worker, paymentRef: "beta-credit-1");
+        AskRefund(worker, paymentRef: "pay_other");
+
+        Assert.That(payments.Asked, Is.Empty);
+    }
+
+    [Test]
+    public void Without_the_providers_key_a_refund_asks_nothing_and_acknowledges()
+    {
+        Bought();
+        AskRefund(_sut);
+        Assert.That(_repo.EventStore[Tenant], Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void The_money_facts_share_the_grants_stream_and_a_replay_keeps_each_ref_taken()
+    {
+        Grant();
+        Bought();
+        TakenBack();
+        Bought();
+        TakenBack();
+        Grant();
+
+        Assert.That(_repo.EventStore[Tenant].Select(e => e.GetType().Name), Is.EqualTo(new[] { nameof(CashGrantedV1), nameof(CashBoughtV1), nameof(CashTakenBackV1) }));
+    }
+
+    [TestCase(20_000_000, 5000L, 6000L, ExpectedResult = 2400L)]
+    [TestCase(50_000_000, 5000L, 6000L, ExpectedResult = 6000L)]
+    [TestCase(50_000_000, 5000L, 5000L, ExpectedResult = 5000L)]
+    [TestCase(13_300_000, 5000L, 6150L, ExpectedResult = 1636L)]
+    public long? A_refund_of_cash_is_its_share_of_what_was_charged_tax_included(long cash, long subtotal, long total) => global::Host.StripePaymentProvider.Gross(cash, subtotal, total);
+
+    [Test]
+    public void A_charge_of_no_known_amounts_refunds_whatever_it_can_rather_than_a_guess() =>
+        Assert.That(global::Host.StripePaymentProvider.Gross(1_000_000, null, 5000), Is.Null);
 }

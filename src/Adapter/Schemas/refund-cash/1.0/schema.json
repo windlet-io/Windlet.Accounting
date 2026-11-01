@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RefundCash",
+  "description": "An administrator asks the provider to give back what a payment bought (behavioralstate/spec#203). Produces: nothing itself; the provider's webhook records CashTakenBackV1 by record-cash-taken-back.",
+  "type": "object",
+  "properties": {
+    "TenantId": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The account."
+    },
+    "RefundId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?!\\n)$",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The refund's own id."
+    },
+    "PaymentRef": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?!\\n)$",
+      "minLength": 1,
+      "maxLength": 255,
+      "description": "The payment."
+    },
+    "Amount": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 1000000000000,
+      "description": "The cash in whole millionths before tax; left out for all that is left of the payment."
+    },
+    "Reason": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "Why."
+    }
+  },
+  "required": [
+    "TenantId",
+    "RefundId",
+    "PaymentRef",
+    "Reason"
+  ],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "admin",
+  "impact": {
+    "categories": [
+      "financial"
+    ],
+    "confirmation": "required",
+    "warning": "The money goes back to the card the payment came from, and the account's cash falls by what is refunded."
+  }
+}

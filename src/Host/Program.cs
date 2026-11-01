@@ -54,6 +54,13 @@ namespace Host
                             new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
                             new MailgunOptions(settings.MailgunBaseUrl, settings.MailgunDomain, settings.MailgunFrom, settings.MailgunApiKey),
                             sp.GetRequiredService<ILogger<MailgunEmailDelivery>>()));
+                    // The payment provider: only with its key; without it a refund is logged as not asked. A development host never holds a live key.
+                    if (!string.IsNullOrWhiteSpace(settings.PaymentsApiKey))
+                    {
+                        if (hostContext.HostingEnvironment.IsDevelopment() && !settings.PaymentsApiKey.Contains("_test_", StringComparison.Ordinal))
+                            throw new InvalidOperationException("PAYMENTS_API_KEY: a development host takes a test-mode key alone.");
+                        services.AddSingleton<Domain.Services.IPaymentProvider>(sp => new StripePaymentProvider(new Stripe.StripeClient(settings.PaymentsApiKey), sp.GetRequiredService<ILogger<StripePaymentProvider>>()));
+                    }
                     services.AddSingleton<Application>();
                     var factory = new ConnectionFactory() { Uri = new Uri(settings.BUS_LINK) };
                     services.AddSingleton<IConnectionFactory>(factory);

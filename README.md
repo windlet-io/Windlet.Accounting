@@ -56,6 +56,10 @@ KurrentDB
 | `Administering` (the administrator's id) | `revoke-admin-key` | the administrator, or the platform | `AdminKeyIssuedV1` (from a claim), `AdminKeyRevokedV1` |
 | `ConfiguringPlatform` (the platform's id, `platform-001`) | `set-platform-setting` | an administrator, or their agent | `PlatformSettingSetV1` |
 | `Funding` (the id of the tenant that spends the cash, a person's or a workspace's) | `grant-cash` | an administrator, or their agent | `CashGrantedV1`, once per `GrantId`, in whole millionths of the menu's currency |
+| | `record-cash-bought` | the platform (the edge's webhook) | `CashBoughtV1`, once per `PaymentRef`, the amount before tax |
+| | `record-cash-taken-back` | the platform (the edge's webhook) | `CashTakenBackV1`, once per `Ref`, a refund or a dispute's withdrawal; it can leave the balance below zero |
+| | `record-cash-restored` | the platform (the edge's webhook) | `CashRestoredV1`, once for a `Ref` taken back, for no more than was taken |
+| | `refund-cash` | an administrator, or their agent | nothing: it asks the payment provider through the seam (`IPaymentProvider`), and the provider's webhook brings the fact. Only with `PAYMENTS_API_KEY`; without it, or for a payment it does not hold or more than is left, nothing is asked |
 
 Each command's schema is under `src/Adapter/Schemas/<command>/1.0/schema.json`, in the shape of the API's catalogue; its
 `x-scope` (`platform`, `tenant`, `admin`) and `x-sender` are the edge's gates, and the Worker refuses a payload the schema
@@ -67,6 +71,9 @@ hash the account has held is never recorded again), and never moves that instant
 **An account's cash** (spec#203) is its own stream on the tenant's id, beside `ManagingAccount` under the same id: that stream
 takes nothing after close, and money can still move after it. Every change of money is one fact, taken once by what it is for, so a redelivery adds
 nothing; the balance is what the facts add up to, which the Synchroniser folds. Whether the account is open is the edge's to refuse in words.
+Bought cash is the provider's word alone: the edge verifies its webhook and sends the platform commands, with the provider's own references as the ids, so a
+replayed notification appends nothing. A fact taken back is taken in whatever order it arrives, since the money has gone either way; no card, brand, digits
+or tax id ever lands on the stream.
 
 **The platform's settings** (spec#148) are one stream, each setting its own timeline: a name (`registry.quota_bytes`),
 its value as text and when; who set it is the command's sender, in the metadata. What a name means, its type, bounds and default are the edge's
@@ -100,7 +107,8 @@ The host needs a KurrentDB and a RabbitMQ; `appsettings.Development.json` points
 `BUS_LINK`), and production gets every value from the environment under the same names (`QUEUE_NAME`, `EVENT_CATEGORY`,
 `REGISTRATION_TTL_MINUTES`, the store's certificate when it has one, and for an invitation's email `MAILGUN_BASE_URL`,
 `MAILGUN_DOMAIN`, `MAILGUN_FROM`, `PUBLIC_APP_URL` and the secret `MAILGUN_API_KEY`: without the key nothing is sent and nothing is
-recorded). No secret is ever committed.
+recorded; for a refund the secret `PAYMENTS_API_KEY`, a restricted key that writes refunds and reads Checkout Sessions, which a development host takes in
+test mode alone). No secret is ever committed.
 
 ```bash
 dotnet run --project Host          # consumes sbq-windlet-accounting
