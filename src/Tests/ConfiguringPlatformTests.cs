@@ -1,4 +1,5 @@
 using Adapter;
+using Domain.Aggregates;
 using Domain.Events;
 using Microsoft.Extensions.Logging.Abstractions;
 using Tests.Fakes;
@@ -36,6 +37,16 @@ public class ConfiguringPlatformTests
 
     private List<PlatformSettingSetV1> Events =>
         _repo.EventStore.TryGetValue(PlatformId, out var e) ? e.Cast<PlatformSettingSetV1>().ToList() : [];
+
+    [Test]
+    public void A_value_as_long_as_a_list_of_sites_is_recorded_and_the_schema_refuses_a_longer_one()
+    {
+        var longest = new string('a', ConfiguringPlatform.ValueMaxLength);
+        Set(longest);
+        Assert.That(Events.Single().Value, Is.EqualTo(longest));
+        Assert.Throws<ArgumentException>(() => Set(longest + "a", at: SetAt.AddMinutes(1)));
+        Assert.That(Events, Has.Count.EqualTo(1));
+    }
 
     [Test]
     public void A_setting_that_names_no_sender_is_no_fact_since_a_setting_has_an_author()

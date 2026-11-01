@@ -29,6 +29,7 @@ public class ManagingAccount : AggregateBase
     private readonly Dictionary<string, (string Value, DateTime SetAt)> _settings = new(StringComparer.Ordinal);
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 256;
+    private const int SettingValueMaxLength = 256;
     private const int FeedbackMaxLength = 4000;
     private const int CloseReasonMaxLength = 200;
 
@@ -209,7 +210,7 @@ public class ManagingAccount : AggregateBase
             return;
         if (cmd.Name is not { Length: <= ConfiguringPlatform.NameMaxLength } || !ConfiguringPlatform.IsSettingName(cmd.Name))
             return;
-        var value = InputText.Sanitise(cmd.Value, ConfiguringPlatform.ValueMaxLength)?.Trim();
+        var value = InputText.Sanitise(cmd.Value, SettingValueMaxLength)?.Trim();
         if (string.IsNullOrEmpty(value))
             return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
