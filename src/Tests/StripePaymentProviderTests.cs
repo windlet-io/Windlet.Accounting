@@ -94,7 +94,8 @@ public class StripePaymentProviderTests
 
         provider.Refund(Ask(10_000_000));
 
-        Assert.That(wire.Asked.Where(a => a.Method == HttpMethod.Post).Count(), Is.EqualTo(1));
+        // Under a key of its own: the first ask's key would have Stripe replay the dead refund and create nothing.
+        Assert.That(wire.Asked.Single(a => a.Method == HttpMethod.Post).IdempotencyKey, Is.EqualTo("refund-cash-tenant-1-r-1-1"));
     }
 
     [Test]

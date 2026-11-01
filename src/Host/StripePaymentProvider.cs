@@ -9,8 +9,8 @@ namespace Host;
 /// The payment provider: Stripe, on a restricted key that reads Checkout Sessions and writes Refunds. A payment is known by its Checkout Session; the
 /// refund goes against the session's payment, in the charge's own terms: the cash asked for is before tax, so the tax that came with it goes back too.
 /// The refund's id is Stripe's idempotency key and is on the refund itself, so a command sent again never refunds twice, even after the key has expired; a
-/// refund Stripe failed or cancelled holds its id no longer, so it can be asked again once its key has expired. A failure is logged and recorded nowhere: the
-/// fact comes from the webhook alone. The only file of this component that names the provider.
+/// refund Stripe failed or cancelled holds its id no longer, and the next ask takes a key of its own, since the old key would only replay the dead refund. A
+/// failure is logged and recorded nowhere: the fact comes from the webhook alone. The only file of this component that names the provider.
 /// </summary>
 public sealed class StripePaymentProvider(IStripeClient client, ILogger<StripePaymentProvider> logger) : IPaymentProvider
 {
@@ -35,7 +35,8 @@ public sealed class StripePaymentProvider(IStripeClient client, ILogger<StripePa
                 return;
             }
             var refunds = new RefundService(client);
-            if (refunds.ListAutoPaging(new RefundListOptions { PaymentIntent = payment, Limit = 100 }).Any(r => r.Status is not ("failed" or "canceled") && r.Metadata?.GetValueOrDefault(RefundKey) == refund.RefundId))
+            var asked = refunds.ListAutoPaging(new RefundListOptions { PaymentIntent = payment, Limit = 100 }).Where(r => r.Metadata?.GetValueOrDefault(RefundKey) == refund.RefundId).ToList();
+            if (asked.Any(r => r.Status is not ("failed" or "canceled")))
             {
                 logger.LogInformation("Refund {Refund} was already asked of the payment provider", refund.RefundId);
                 return;
@@ -46,7 +47,7 @@ public sealed class StripePaymentProvider(IStripeClient client, ILogger<StripePa
                 Amount = cents,
                 Reason = RefundReasons.RequestedByCustomer,
                 Metadata = new Dictionary<string, string> { [RefundKey] = refund.RefundId, ["reason"] = refund.Reason }
-            }, new RequestOptions { IdempotencyKey = $"refund-cash-{refund.TenantId}-{refund.RefundId}" });
+            }, new RequestOptions { IdempotencyKey = $"refund-cash-{refund.TenantId}-{refund.RefundId}{(asked.Count > 0 ? $"-{asked.Count}" : "")}" });
             logger.LogInformation("Refund {Refund} asked of the payment provider: {Status}", refund.RefundId, created.Status);
         }
         catch (StripeException ex)
