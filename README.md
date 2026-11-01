@@ -2,10 +2,10 @@
 
 The accounting component of **Windlet**, the platform of Amarcode-Studios that sells GPU workloads by the second
 (behavioralstate/spec#55): who holds an account, what their invoice names, which agent key opens it, and when it closed.
-An identity is a **person** or an **organisation** (spec#123): a person's account is keyed by their sign-in's subject, an
-organisation is a tenant of its own, keyed by an id the platform mints, with the person who created it as its owner and the
-legal entity its invoices name. The word is organisation, never workspace. Windlet bills by usage, from the market's events,
-so nothing of a plan lives here.
+An identity is a **person** or a **workspace** (spec#200): a person's account is keyed by their sign-in's subject, a
+workspace is a tenant of its own, keyed by an id the platform mints, opened by its name alone, with the person who created it
+as its owner and the people they invite beside it. The word in the model is workspace; a screen may label it otherwise. Windlet
+bills by usage, from the market's events, so nothing of a plan lives here.
 
 Started on 2026-10-23 from a copy of DotQuant's accounting component and carved to what Windlet keeps: an Evento
 event-sourced domain behind a RabbitMQ consumer, driven by commands as CloudEvents that [Windlet.Api](../Windlet.Api) has
@@ -32,17 +32,22 @@ KurrentDB
 
 | Aggregate (stream key) | Command | Who sends it | Records |
 |---|---|---|---|
-| `ManagingAccount` (the person's id, or the organisation's) | `onboard-individual` | the platform, on first sign-in | `IndividualOnboardedV1` |
-| | `create-organisation` | the person, signed in, on their own route | `OrganisationOnboardedV1` |
+| `ManagingAccount` (the person's id, or the workspace's) | `onboard-individual` | the platform, on first sign-in | `IndividualOnboardedV1` |
 | | `set-billing-identity` | the person, signed in | `BillingIdentitySetV1` |
 | | `generate-api-key` | the person, signed in (a person's account only) | `ApiKeyGeneratedV1` |
 | | `revoke-api-key` | the person, signed in, or the agent holding the key | `ApiKeyRevokedV1` |
 | | `submit-feedback` | the account | `FeedbackSubmittedV1` |
 | | `post-support-reply`, `submit-support-reply` | the platform; an administrator | `SupportReplyPostedV1`, `SupportReplyPostedV2` |
-| | `close-account` | the person, signed in | `AccountClosedV1` |
+| | `close-account` | the person, signed in (a person's account only) | `AccountClosedV1` |
 | | `set-setting` (one of the account's own settings, each its own timeline; the API's catalogue says which and what values) | the person, signed in, or the account's agent | `TenantSettingSetV1`, only when the value changes |
 | | `record-object-stored`, `record-object-deleted` (names the upload it deletes; still taken after close, which deletes the prefix) | the platform, once the API has completed an upload or deleted an object in the account's prefix (spec#150) | `ObjectStoredV1` (once per upload, with the bytes a replaced key held), `ObjectDeletedV1` (with the bytes held) |
 | | `record-output-failure` | the platform, when the market recorded `OutputFailed` | `OutputFailureRecordedV1`, once per order: the reason, for the credit the bill will give |
+| `Collaborating` (the workspace's id, beside its `ManagingAccount`) | `create-workspace` | the person or their agent, on their own route (a name alone; the edge mints the id) | `WorkspaceCreatedV1` here, then `WorkspaceOnboardedV1` on the account |
+| | `invite-member`, `cancel-invitation` | any member, on the workspace's route | `MemberInvitedV1` (with `Role`, always `member` until the roles come; waits 14 days), `InvitationCancelledV1` |
+| | `accept-invitation`, `decline-invitation` | the account holding the invited email, on its own route | `MemberJoinedV1` (with `Role`), `InvitationDeclinedV1` |
+| | `remove-member`, `hand-over-workspace` | the owner, on the workspace's route | `MemberRemovedV1`, `WorkspaceHandedOverV1` |
+| | `leave-workspace` | a member, on the workspace's route; the owner only alone | `MemberLeftV1`, or `WorkspaceClosedV1` and `AccountClosedV1` for the last one out |
+| | `close-workspace` | the owner, on the workspace's route | `WorkspaceClosedV1`, `AccountClosedV1` on the account |
 | `Registering` (the registration id, the agent's device code) | `request-registration`, `claim-registration` | the platform's device and token endpoints | `RegistrationRequestedV1`, `RegistrationClaimedV1` (and `ApiKeyGeneratedV1` on the account) |
 | | `approve-registration`, `deny-registration` | the person, signed in | `RegistrationApprovedV1`, `RegistrationDeniedV1` |
 | `AdminRegistering` (the registration id) | `request-admin-registration`, `claim-admin-registration` | the platform's admin endpoints | `AdminRegistrationRequestedV1`, `AdminRegistrationClaimedV1` |
@@ -63,10 +68,18 @@ catalogue, which refuses in words; here a value the setting already holds, or a 
 setting's last change, appends nothing.
 
 **The billing identity** (legal name, registration or VAT number, address lines, country, billing email) is what an
-invoice names: an organisation is created with one, a person (a sole trader) may set one, either changes it whole.
+invoice names: either kind of account may set one and changes it whole; a workspace is created without one.
 **Keys**: an account holds at most one agent key, minted on the account page or claimed by an approved agent, replaced by
-the next; an organisation takes none (spec#123 decision 2 gives it keys of its own, minted with role ids). **Closing** is for
-good, for either kind: the key goes with it, nothing lands on the stream after it.
+the next; a workspace takes none (its shared key is spec#200 slice 6). **Closing** is for good, for either kind: the key goes
+with it, nothing lands on the stream after it. A workspace closes only with `close-workspace` or its last person leaving,
+never `close-account`.
+
+**A workspace's two aggregates** share its id, on two streams. Its create saves the people first and its close saves the
+account first, so a crash between the two saves is healed by the redelivery. A workspace's commands stamp its id as
+`tenant-id`, whatever route they came in on: its partition is where the Synchroniser folds its people. Who acted is written
+by the edge from the credential, and a person's id is trimmed and lowercased as the read model keys it. The bounds are 50
+people and 50 waiting invitations; the edge refuses them in words, along with a person's 10 owned workspaces, which only it
+can count.
 
 ## Run it
 

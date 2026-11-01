@@ -9,8 +9,8 @@ namespace Domain.Aggregates;
 
 /// <summary>
 /// The account (tenant) of either kind of identity (behavioralstate/spec#123, decisions 1 and 5): a person's, keyed by their
-/// sign-in's subject, or an organisation's, keyed by the id the platform minted. Onboarded once, holding the legal entity its
-/// invoices name, at most ONE API key (a person's: an organisation takes none here), its support thread, and closed for good. Every guard is a
+/// sign-in's subject, or a workspace's, keyed by the id the platform minted. Onboarded once, holding the legal entity its
+/// invoices name, at most ONE API key (a person's: a workspace takes none here), its support thread, and closed for good. Every guard is a
 /// silent no-op: the edge refuses in words first, and what reaches here that cannot apply is not domain history.
 /// </summary>
 public class ManagingAccount : AggregateBase
@@ -35,7 +35,7 @@ public class ManagingAccount : AggregateBase
     public ManagingAccount()
     {
         RegisterTransition<IndividualOnboardedV1>(Apply);
-        RegisterTransition<OrganisationOnboardedV1>(Apply);
+        RegisterTransition<WorkspaceOnboardedV1>(Apply);
         RegisterTransition<BillingIdentitySetV1>(Apply);
         RegisterTransition<ApiKeyGeneratedV1>(Apply);
         RegisterTransition<ApiKeyRevokedV1>(Apply);
@@ -57,11 +57,8 @@ public class ManagingAccount : AggregateBase
         _email = evt.Email ?? string.Empty;
     }
 
-    private void Apply(OrganisationOnboardedV1 evt)
-    {
-        _identity = new AccountIdentity(evt.Metadata["$correlationId"], AccountKind.Organisation, null, evt.CreatedAt);
-        _identity.SetBillingIdentity(new BillingIdentity(evt.LegalName, evt.RegistrationNumber, evt.AddressLines, evt.Country, evt.BillingEmail), evt.CreatedAt);
-    }
+    private void Apply(WorkspaceOnboardedV1 evt) =>
+        _identity = new AccountIdentity(evt.Metadata["$correlationId"], AccountKind.Workspace, null, evt.CreatedAt);
 
     private void Apply(BillingIdentitySetV1 evt) =>
         _identity?.SetBillingIdentity(new BillingIdentity(evt.LegalName, evt.RegistrationNumber, evt.AddressLines, evt.Country, evt.BillingEmail), evt.SetAt);
@@ -132,7 +129,7 @@ public class ManagingAccount : AggregateBase
         RaiseEvent(new OutputFailureRecordedV1(cmd.Order, reason, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
-    /// <summary>A key is a person's: an organisation takes none through these commands (spec#123 decision 2 gives it keys of its own, minted with role ids).</summary>
+    /// <summary>A key is a person's: a workspace takes none through these commands (spec#200 slice 6 gives it a shared key of its own).</summary>
     private bool TakesKeys => _identity is { Kind: AccountKind.Individual } && !_isClosed;
 
     /// <summary>Opens a person's account once: a redelivery, or a second sign-in, finds it open and adds nothing. An email that is not one is dropped; the account still opens.</summary>
@@ -151,12 +148,11 @@ public class ManagingAccount : AggregateBase
     }
 
     /// <summary>
-    /// Opens an organisation's account under the id the platform minted, with the creator as its owner and the legal entity its
-    /// invoices name. An account that already holds the id (a redelivery, or a person's) adds nothing: an organisation never takes
-    /// one over. An id that is not the platform's (not a lower-case UUID), a name that is not usable, no creator, or a billing
-    /// identity an invoice could not carry raises nothing.
+    /// Opens a workspace's account under the id the platform minted, with the creator as its owner and nothing but its name. An
+    /// account that already holds the id (a redelivery, or a person's) adds nothing: a workspace never takes one over. An id that
+    /// is not the platform's (not a lower-case UUID), a name that is not usable or no creator raises nothing.
     /// </summary>
-    public void OnboardOrganisation(CreateOrganisation cmd, DateTime utcNow)
+    public void OnboardWorkspace(CreateWorkspace cmd, DateTime utcNow)
     {
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
@@ -164,18 +160,14 @@ public class ManagingAccount : AggregateBase
 
         if (_identity != null)
             return;
-        if (!Organisations.IsCanonicalId(cmd.Metadata["$correlationId"]))
+        if (!Workspaces.IsCanonicalId(cmd.Metadata["$correlationId"]))
             return;
-        if (string.IsNullOrWhiteSpace(cmd.TenantId))
+        if (Workspaces.Person(cmd.TenantId) is not { } owner)
             return;
-        if (InputText.Sanitise(cmd.Name, Organisations.NameMaxLength) is not { } name)
-            return;
-        if (BillingIdentity.Normalise(cmd.LegalName, cmd.RegistrationNumber, cmd.AddressLines, cmd.Country, cmd.BillingEmail) is not { } billing)
+        if (InputText.Sanitise(cmd.Name, Workspaces.NameMaxLength) is not { } name)
             return;
 
-        var applies = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
-        RaiseEvent(new OrganisationOnboardedV1(name, cmd.TenantId.Trim(), applies,
-            billing.LegalName, billing.RegistrationNumber, billing.AddressLines, billing.Country, billing.BillingEmail, cmd.Metadata));
+        RaiseEvent(new WorkspaceOnboardedV1(name, owner, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
     /// <summary>
@@ -303,9 +295,8 @@ public class ManagingAccount : AggregateBase
     }
 
     /// <summary>
-    /// A key minted on the account page replaces the one the account held. A closed account takes none, and an organisation
-    /// takes none (its own keys are minted with role ids, spec#123 decision 2); a command stamped at or before the account's last
-    /// change is a replay.
+    /// A key minted on the account page replaces the one the account held. A closed account takes none, and a workspace takes
+    /// none (its shared key is spec#200 slice 6); a command stamped at or before the account's last change is a replay.
     /// </summary>
     public void GenerateApiKey(GenerateApiKey cmd, DateTime utcNow)
     {
@@ -343,11 +334,12 @@ public class ManagingAccount : AggregateBase
     }
 
     /// <summary>
-    /// Closes the account for good, whichever kind it is. The key goes with it, so the agent holding it stops working as soon
-    /// as the projection lands: a closed account must not keep acting. Closing twice raises nothing; there is no reopening, and
-    /// a command for an account that was never onboarded is a no-op like every other. No key comes after it either: neither
+    /// Closes a person's account for good. The key goes with it, so the agent holding it stops working as soon as the projection
+    /// lands: a closed account must not keep acting. Closing twice raises nothing; there is no reopening, and a command for an
+    /// account that was never onboarded is a no-op like every other. No key comes after it either: neither
     /// <see cref="GenerateApiKey"/> nor <see cref="RecordRegistrationKey"/> records one for a closed account (an agent's
-    /// registration still completes, with nothing to redeem), and no message lands on it.
+    /// registration still completes, with nothing to redeem), and no message lands on it. A workspace's account does not close
+    /// here: it would leave its people open. <see cref="CloseWorkspace"/> closes it, with them.
     /// </summary>
     public void CloseAccount(CloseAccount cmd, DateTime utcNow)
     {
@@ -355,11 +347,27 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
         Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
 
-        if (_identity == null || _isClosed)
+        if (_identity == null || _isClosed || _identity.Kind == AccountKind.Workspace)
             return;
 
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         RaiseEvent(new AccountClosedV1(InputText.Sanitise(cmd.Reason, CloseReasonMaxLength), at, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// A workspace's account closes with its people, in the same act: the people decide (only the owner closes, or the last one
+    /// out), and the Worker calls this once they have. Only a workspace's, once.
+    /// </summary>
+    public void CloseWorkspace(CloseWorkspace cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+
+        if (_identity is not { Kind: AccountKind.Workspace } || _isClosed)
+            return;
+
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        RaiseEvent(new AccountClosedV1(InputText.Sanitise(cmd.Reason, CloseReasonMaxLength) ?? "workspace closed", at, cmd.Metadata));
     }
 
     /// <summary>
@@ -369,7 +377,7 @@ public class ManagingAccount : AggregateBase
     /// saves raises nothing here and lets the registration step complete, even when a revoke or a newer key landed on the
     /// account in between. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
     /// tenant): the claim command's own metadata is keyed on the REGISTRATION id, which a projection
-    /// must never see as a tenant. No account, a closed one, or an organisation: silent no-op.
+    /// must never see as a tenant. No account, a closed one, or a workspace: silent no-op.
     /// </summary>
     public void RecordRegistrationKey(string keyHash, string keyLabel, IDictionary<string, string> claimMetadata, DateTime utcNow)
     {

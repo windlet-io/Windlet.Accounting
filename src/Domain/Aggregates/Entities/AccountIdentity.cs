@@ -2,11 +2,11 @@
 
 namespace Domain.Aggregates.Entities;
 
-/// <summary>Which kind of identity holds the account: a person, or an organisation that is a tenant of its own.</summary>
+/// <summary>Which kind of identity holds the account: a person, or a workspace that is a tenant of its own.</summary>
 public enum AccountKind
 {
     Individual,
-    Organisation
+    Workspace
 }
 
 /// <summary>
@@ -25,7 +25,7 @@ public class AccountIdentity
 
     public string Id { get; }
     public AccountKind Kind { get; }
-    /// <summary>The person's email, from their sign-in; an organisation has none of its own (its invoice has one, on the billing identity).</summary>
+    /// <summary>The person's email, from their sign-in; a workspace has none of its own (its invoice has one, on the billing identity).</summary>
     public string? Email { get; }
     public string? ApiKey { get; private set; }
     public BillingIdentity? BillingIdentity { get; private set; }

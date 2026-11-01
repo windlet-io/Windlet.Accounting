@@ -13,6 +13,7 @@ namespace Tests;
 public class SchemaCatalogueTests
 {
     private static readonly string[] Scopes = ["platform", "tenant", "admin"];
+    private static readonly string[] WorkspaceLanes = ["personal", "owner", "workspace", "workspace-owner"];
     private static readonly string SchemasRoot = Path.Combine(AppContext.BaseDirectory, "Schemas");
     private static readonly string SamplesRoot = Path.Combine(AppContext.BaseDirectory, "PayloadSamples");
 
@@ -31,7 +32,7 @@ public class SchemaCatalogueTests
         var schemas = SchemaFiles.Select(SchemaIdOf).Order().ToList();
         var mappers = MapperSchemaIds.Order().ToList();
         Assert.That(schemas, Is.EqualTo(mappers), "a command exists only when it has a schema, and a schema only for a command the Worker handles");
-        Assert.That(schemas, Has.Count.EqualTo(23));
+        Assert.That(schemas, Has.Count.EqualTo(31));
         Assert.That(SchemaCatalogue.FromDirectory().Ids.Order(), Is.EqualTo(schemas));
     }
 
@@ -54,7 +55,8 @@ public class SchemaCatalogueTests
                 Assert.That(Scopes, Does.Contain(schema["x-scope"]?.GetValue<string>()), $"{id}: x-scope is the gate");
                 if (schema["x-sender"] is { } sender)
                     Assert.That(sender.GetValue<string>(), Is.EqualTo("person"), $"{id}: only the signed-in person, when x-sender is given");
-                Assert.That(schema["x-workspace"], Is.Null, $"{id}: the word is organisation, never workspace");
+                if (schema["x-workspace"] is { } lane)
+                    Assert.That(WorkspaceLanes, Does.Contain(lane.GetValue<string>()), $"{id}: x-workspace is where it may be sent");
             });
             var mapperType = typeof(Worker).Assembly.GetTypes().Single(t => t.Namespace == "Adapter.Mappers" && t.Name == schema["title"]!.GetValue<string>() + "Mapper");
             Assert.That(mapperType.GetProperty("Schema")!.GetValue(Activator.CreateInstance(mapperType))!.ToString(), Is.EqualTo(id), "the title is the command the mapper maps");
@@ -68,7 +70,7 @@ public class SchemaCatalogueTests
         var byScope = SchemaFiles.ToDictionary(SchemaIdOf, f => JsonNode.Parse(File.ReadAllText(f))!["x-scope"]!.GetValue<string>());
         Assert.Multiple(() =>
         {
-            foreach (var person in new[] { "create-organisation/1.0", "set-billing-identity/1.0", "close-account/1.0", "generate-api-key/1.0", "approve-registration/1.0", "deny-registration/1.0", "approve-admin-registration/1.0", "deny-admin-registration/1.0" })
+            foreach (var person in new[] { "set-billing-identity/1.0", "close-account/1.0", "generate-api-key/1.0", "approve-registration/1.0", "deny-registration/1.0", "approve-admin-registration/1.0", "deny-admin-registration/1.0" })
                 Assert.That(bySender[person], Is.EqualTo("person"), person);
             foreach (var platform in new[] { "onboard-individual/1.0", "request-registration/1.0", "claim-registration/1.0", "request-admin-registration/1.0", "claim-admin-registration/1.0", "post-support-reply/1.0" })
                 Assert.That((byScope[platform], bySender[platform]), Is.EqualTo(("platform", (string?)null)), platform);
@@ -104,9 +106,9 @@ public class SchemaCatalogueTests
         var repo = new InMemoryDomainRepository();
         var sut = new Worker(repo, new WorkerOptions(), NullLogger.Instance, SchemaCatalogue.FromDirectory());
 
-        var noCountry = Helpers.BuildCloudRequest("./PayloadSamples/create-organisation.json", new Dictionary<string, dynamic?> { ["Country"] = null }, DateTime.UtcNow);
-        var refusal = Assert.Throws<ArgumentException>(() => sut.Process(noCountry));
-        Assert.That(refusal!.Message, Does.Contain("create-organisation/1.0").And.Contain("Country"));
+        var noName = Helpers.BuildCloudRequest("./PayloadSamples/create-workspace.json", new Dictionary<string, dynamic?> { ["Name"] = null }, DateTime.UtcNow);
+        var refusal = Assert.Throws<ArgumentException>(() => sut.Process(noName));
+        Assert.That(refusal!.Message, Does.Contain("create-workspace/1.0").And.Contain("Name"));
 
         var unnamed = Helpers.BuildCloudRequest("./PayloadSamples/set-billing-identity.json", new Dictionary<string, dynamic?> { ["Plan"] = "pro" }, DateTime.UtcNow);
         Assert.That(Assert.Throws<ArgumentException>(() => sut.Process(unnamed))!.Message, Does.Contain("Plan"), "nothing unnamed goes through");
@@ -118,7 +120,7 @@ public class SchemaCatalogueTests
         Assert.That(repo.EventStore, Is.Empty);
 
         // The same payloads, whole, go through: the refusal was the payload's, not the catalogue's.
-        sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/create-organisation.json"));
+        sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/create-workspace.json"));
         Assert.That(repo.EventStore, Has.Count.EqualTo(1));
     }
 
@@ -126,13 +128,13 @@ public class SchemaCatalogueTests
     public void Blank_text_and_an_email_that_is_not_one_are_refused_by_the_schema_by_name_never_dropped_in_silence()
     {
         // What the aggregates would drop silently, the schema refuses first, naming the field: the person gets the 400, not a created
-        // organisation that was never written.
+        // workspace that was never written.
         var catalogue = SchemaCatalogue.FromDirectory();
         var refused = new (string sample, string field, dynamic? value)[]
         {
-            ("create-organisation", "Name", "   "), ("create-organisation", "LegalName", "   "), ("create-organisation", "TenantId", "  "),
-            ("create-organisation", "AddressLines", new List<string> { "  " }), ("create-organisation", "BillingEmail", "invoices at acme"),
-            ("create-organisation", "RegistrationNumber", " "), ("create-organisation", "Country", "GBR"),
+            ("create-workspace", "Name", "   "), ("create-workspace", "TenantId", "  "),
+            ("invite-member", "Email", "maria at acme"), ("invite-member", "TenantId", " "), ("remove-member", "MemberId", " "), ("hand-over-workspace", "NewOwnerId", " "),
+            ("accept-invitation", "InvitationId", "not-a-uuid"), ("decline-invitation", "InvitationId", "not-a-uuid"), ("cancel-invitation", "InvitationId", "not-a-uuid"),
             ("set-billing-identity", "LegalName", " "), ("set-billing-identity", "BillingEmail", "ada"), ("set-billing-identity", "AddressLines", new List<string>()),
             ("submit-feedback-1_0", "Message", "   "), ("post-support-reply-1_0", "Message", " "), ("submit-support-reply", "AuthorId", " "),
             ("request-registration", "AgentLabel", "     "), ("claim-registration", "KeyLabel", " "), ("close-account", "TenantId", " "),

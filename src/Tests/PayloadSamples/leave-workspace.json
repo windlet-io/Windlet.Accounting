@@ -1,0 +1,13 @@
+{
+  "id": "e5000000-0000-4000-8000-000000000046",
+  "time": "2026-11-01T11:00:00.000Z",
+  "type": "LeaveWorkspace",
+  "source": "accounting",
+  "dataSchema": "leave-workspace/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+    "TenantId": "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+    "MemberId": "6f2a1c4e-2222-4bbb-9ccc-000000000002"
+  }
+}

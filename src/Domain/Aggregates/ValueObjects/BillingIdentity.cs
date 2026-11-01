@@ -4,8 +4,8 @@ namespace Domain.Aggregates.ValueObjects;
 
 /// <summary>
 /// The legal entity an invoice names (behavioralstate/spec#123, decision 1): its legal name, its registration or VAT number
-/// when it has one, its address, its country and the email the invoice goes to. Either kind of account holds one: an
-/// organisation from its creation, a person (a sole trader) when they set it. Built only through <see cref="Normalise"/>,
+/// when it has one, its address, its country and the email the invoice goes to. Either kind of account holds one once it is
+/// set: a workspace is created by its name alone (spec#200 decision 4). Built only through <see cref="Normalise"/>,
 /// which answers null for anything an invoice could not carry; the edge's schema has already said why in words.
 /// </summary>
 public sealed class BillingIdentity

@@ -87,8 +87,32 @@ public class Worker
                 case OnboardIndividual onboardIndividual:
                     aggregate = Handle(onboardIndividual);
                     break;
-                case CreateOrganisation createOrganisation:
-                    aggregate = Handle(createOrganisation);
+                case CreateWorkspace createWorkspace:
+                    aggregate = Handle(createWorkspace);
+                    break;
+                case InviteMember inviteMember:
+                    aggregate = OnPeople(inviteMember, (a, now) => a.Invite(inviteMember, now));
+                    break;
+                case AcceptInvitation acceptInvitation:
+                    aggregate = OnPeople(acceptInvitation, (a, now) => a.Accept(acceptInvitation, now));
+                    break;
+                case DeclineInvitation declineInvitation:
+                    aggregate = OnPeople(declineInvitation, (a, now) => a.Decline(declineInvitation, now));
+                    break;
+                case CancelInvitation cancelInvitation:
+                    aggregate = OnPeople(cancelInvitation, (a, now) => a.Cancel(cancelInvitation, now));
+                    break;
+                case RemoveMember removeMember:
+                    aggregate = OnPeople(removeMember, (a, now) => a.Remove(removeMember, now));
+                    break;
+                case LeaveWorkspace leaveWorkspace:
+                    aggregate = Handle(leaveWorkspace);
+                    break;
+                case HandOverWorkspace handOverWorkspace:
+                    aggregate = OnPeople(handOverWorkspace, (a, now) => a.HandOver(handOverWorkspace, now));
+                    break;
+                case CloseWorkspace closeWorkspace:
+                    aggregate = Handle(closeWorkspace);
                     break;
                 case SetBillingIdentity setBillingIdentity:
                     aggregate = Handle(setBillingIdentity);
@@ -247,20 +271,12 @@ public class Worker
         return deserialisers;
     }
 
-    // ── The account (ManagingAccount): a person's or an organisation's ──────────
+    // ── The account (ManagingAccount): a person's or a workspace's ──────────
 
     private IAggregate Handle(OnboardIndividual command)
     {
         var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ManagingAccount.Create();
         aggregate.OnboardIndividual(command, _options.UtcNow());
-        return aggregate;
-    }
-
-    /// <summary>Opens the organisation's account under the id the edge minted. An account already holding the id (a redelivery, or a person's) adds nothing: the aggregate refuses, logged here as "no events".</summary>
-    private IAggregate Handle(CreateOrganisation command)
-    {
-        var aggregate = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ManagingAccount.Create();
-        aggregate.OnboardOrganisation(command, _options.UtcNow());
         return aggregate;
     }
 
@@ -348,6 +364,107 @@ public class Worker
         }
         aggregate.CloseAccount(command, _options.UtcNow());
         return aggregate;
+    }
+
+    // ── A workspace (behavioralstate/spec#200): the people on Collaborating, the account on ManagingAccount, both under the workspace's id ──
+
+    /// <summary>
+    /// Opens the workspace's people, then its account, under ONE id. Never over an account that holds the id without people: the id
+    /// is minted by the edge, but a workspace must not become anyone's account by a colliding id. Two aggregates, in the order of
+    /// <see cref="Handle(ClaimRegistration)"/>: the people are saved HERE and the account by the caller, so a crash between the
+    /// two saves is healed by the redelivery, which finds the people open and opens the account.
+    /// </summary>
+    private IAggregate Handle(CreateWorkspace command)
+    {
+        var id = command.Metadata["$correlationId"];
+        var people = TryGet<Domain.Aggregates.Collaborating>(id);
+        var account = TryGet<Domain.Aggregates.ManagingAccount>(id);
+        if (people is null && account is not null)
+        {
+            _logger.LogError("CreateWorkspace refused: an account already holds the id {Workspace}; a workspace never takes one over", id);
+            return NoOp();
+        }
+        people ??= Domain.Aggregates.Collaborating.Create();
+        people.Create(command, _options.UtcNow());
+        if (people.AggregateId.Length == 0)
+        {
+            _logger.LogInformation("CreateWorkspace {Workspace}: not opened (the name, the id or the creator is not usable)", id);
+            return NoOp();
+        }
+        SaveFirst(people, command);
+        account ??= Domain.Aggregates.ManagingAccount.Create();
+        account.OnboardWorkspace(command, _options.UtcNow());
+        return account;
+    }
+
+    /// <summary>A person leaves; the last one out closes the workspace, and its account closes with it, as on close-workspace.</summary>
+    private IAggregate Handle(LeaveWorkspace command)
+    {
+        var people = TryGet<Domain.Aggregates.Collaborating>(command.Metadata["$correlationId"]);
+        if (people is null)
+        {
+            _logger.LogInformation("LeaveWorkspace for an unknown workspace — ignored");
+            return NoOp();
+        }
+        people.Leave(command, _options.UtcNow());
+        if (!people.UncommitedEvents().OfType<Domain.Events.WorkspaceClosedV1>().Any()) return people;
+        return CloseItsAccount(people, new CloseWorkspace
+        {
+            CorrelationId = command.CorrelationId, TenantId = command.TenantId, ClosedBy = command.MemberId,
+            Reason = "the last member left", Metadata = command.Metadata
+        });
+    }
+
+    /// <summary>The workspace closes, and its account with it in the same act.</summary>
+    private IAggregate Handle(CloseWorkspace command)
+    {
+        var people = TryGet<Domain.Aggregates.Collaborating>(command.Metadata["$correlationId"]);
+        if (people is null)
+        {
+            _logger.LogInformation("CloseWorkspace for an unknown workspace — ignored");
+            return NoOp();
+        }
+        people.Close(command, _options.UtcNow());
+        return people.UncommitedEvents().Any() ? CloseItsAccount(people, command) : people;
+    }
+
+    /// <summary>
+    /// The people decided, and the ACCOUNT is saved first, here, with the people saved by the caller: a crash between the two saves
+    /// leaves the people open, so the redelivery decides again, closes them, and finds the account already closed (a no-op). The
+    /// other order would leave a closed workspace whose account never closes, because the redelivery's people would raise nothing.
+    /// </summary>
+    private IAggregate CloseItsAccount(Domain.Aggregates.Collaborating people, CloseWorkspace close)
+    {
+        var account = TryGet<Domain.Aggregates.ManagingAccount>(close.Metadata["$correlationId"]);
+        if (account is null)
+        {
+            _logger.LogError("Workspace {Workspace} closed with no account to close", close.Metadata["$correlationId"]);
+            return people;
+        }
+        account.CloseWorkspace(close, _options.UtcNow());
+        SaveFirst(account, close);
+        return people;
+    }
+
+    private IAggregate OnPeople(IWorkspaceCommand command, Action<Domain.Aggregates.Collaborating, DateTime> act)
+    {
+        var people = TryGet<Domain.Aggregates.Collaborating>(command.Metadata["$correlationId"]);
+        if (people is null)
+        {
+            _logger.LogInformation("{Command} for an unknown workspace — ignored", command.GetType().Name);
+            return NoOp();
+        }
+        act(people, _options.UtcNow());
+        return people;
+    }
+
+    private void SaveFirst(IAggregate aggregate, IWorkspaceCommand command)
+    {
+        if (!aggregate.UncommitedEvents().Any()) return;
+        var events = aggregate.UncommitedEvents().ToList();
+        _domainRepository.Save(aggregate);
+        foreach (var saved in events)
+            _logger.LogInformation("Handled '{Type}' AggregateId:'{AggregateId}' [0]Resulted event:'{Event}'", command.Metadata["command-type"], aggregate.AggregateId, saved.GetType());
     }
 
     // ── Agent self-onboarding (Registering) ──────────────────────────────────

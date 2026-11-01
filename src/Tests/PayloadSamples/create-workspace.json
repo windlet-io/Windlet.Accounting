@@ -1,0 +1,14 @@
+{
+  "id": "e5000000-0000-4000-8000-000000000040",
+  "time": "2026-11-01T09:00:00.000Z",
+  "type": "CreateWorkspace",
+  "source": "accounting",
+  "dataSchema": "create-workspace/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+    "TenantId": "6f2a1c4e-1111-4bbb-9ccc-000000000001",
+    "Name": "Acme Robotics",
+    "OwnerEmail": "Owner@Example.com"
+  }
+}

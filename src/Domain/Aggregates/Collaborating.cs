@@ -1,0 +1,200 @@
+using Domain.Commands;
+using Domain.Events;
+using Domain.Services;
+using Evento;
+
+namespace Domain.Aggregates;
+
+/// <summary>
+/// A workspace's people (behavioralstate/spec#200, Sudio's pattern): who owns it, who is in it, who is invited. Stream key = the
+/// workspace id, which is also the id of the workspace's own ACCOUNT (a ManagingAccount onboarded as a workspace): what the
+/// workspace holds lives there, the people live here. The owner is the person who created it, or the member they handed it
+/// to. Any member invites; an invitation names an email and is accepted by the account that has that email; only the owner
+/// removes a member, hands it over or closes the workspace; the owner leaves only alone, which closes it. Who acted is always
+/// the caller (the edge writes it from the credential).
+/// Every guard is a silent no-op, as in every aggregate here: the edge says no in words first.
+/// </summary>
+public class Collaborating : AggregateBase
+{
+    private string _id = string.Empty;
+    public override string AggregateId => _id;
+
+    private string _name = string.Empty;
+    private string _ownerId = string.Empty;
+    private bool _closed;
+    private readonly Dictionary<string, string> _members = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Email, DateTime ExpiresAt)> _invitations = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Every invitation id ever issued here, answered or not: a redelivered invite must never bring one back.</summary>
+    private readonly HashSet<string> _issued = new(StringComparer.OrdinalIgnoreCase);
+    private bool Exists => _id.Length > 0;
+
+    public Collaborating()
+    {
+        RegisterTransition<WorkspaceCreatedV1>(Apply);
+        RegisterTransition<MemberInvitedV1>(Apply);
+        RegisterTransition<MemberJoinedV1>(Apply);
+        RegisterTransition<InvitationDeclinedV1>(Apply);
+        RegisterTransition<InvitationCancelledV1>(Apply);
+        RegisterTransition<MemberRemovedV1>(Apply);
+        RegisterTransition<MemberLeftV1>(Apply);
+        RegisterTransition<WorkspaceClosedV1>(Apply);
+        RegisterTransition<WorkspaceHandedOverV1>(Apply);
+    }
+
+    public static Collaborating Create() => new();
+
+    private void Apply(WorkspaceCreatedV1 evt)
+    {
+        _id = evt.Metadata["$correlationId"];
+        _name = evt.Name;
+        _ownerId = evt.OwnerId;
+        _members[evt.OwnerId] = evt.OwnerEmail ?? string.Empty;
+    }
+
+    private void Apply(MemberInvitedV1 evt)
+    {
+        _invitations[evt.InvitationId] = (evt.Email, evt.ExpiresAt);
+        _issued.Add(evt.InvitationId);
+    }
+
+    private void Apply(MemberJoinedV1 evt)
+    {
+        _invitations.Remove(evt.InvitationId);
+        _members[evt.MemberId] = evt.Email;
+    }
+
+    private void Apply(InvitationDeclinedV1 evt) => _invitations.Remove(evt.InvitationId);
+    private void Apply(InvitationCancelledV1 evt) => _invitations.Remove(evt.InvitationId);
+    private void Apply(MemberRemovedV1 evt) => _members.Remove(evt.MemberId);
+    private void Apply(MemberLeftV1 evt) => _members.Remove(evt.MemberId);
+    private void Apply(WorkspaceClosedV1 evt) => _closed = true;
+    private void Apply(WorkspaceHandedOverV1 evt) => _ownerId = evt.ToOwnerId;
+
+    /// <summary>
+    /// Opens the workspace with its creator as owner. A redelivery finds it open and adds nothing. Refused silently: an id that
+    /// is not the platform's, no creator, a name that is empty or longer than <see cref="Workspaces.NameMaxLength"/> once cleaned.
+    /// </summary>
+    public void Create(CreateWorkspace cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (Exists) return;
+        if (!Workspaces.IsCanonicalId(cmd.Metadata["$correlationId"])) return;
+        var owner = Workspaces.Person(cmd.TenantId);
+        var name = InputText.Sanitise(cmd.Name, Workspaces.NameMaxLength);
+        if (owner is null || name is null) return;
+        RaiseEvent(new WorkspaceCreatedV1(name, owner, Emails.Normalise(cmd.OwnerEmail), CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// A member invites an email. Nothing is raised for: a closed workspace, an inviter who is not a member, an invitation id
+    /// ever used here, even one since answered or withdrawn (a redelivery), an email that is not one, an email a member already has, an email already waiting on an
+    /// invitation that has not expired, a workspace at <see cref="Workspaces.MaxMembers"/> people or
+    /// <see cref="Workspaces.MaxPendingInvitations"/> waiting invitations. It waits <see cref="Workspaces.InvitationTtl"/>.
+    /// </summary>
+    public void Invite(InviteMember cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Workspaces.Person(cmd.InvitedBy) is not { } inviter || !_members.ContainsKey(inviter)) return;
+        if (Workspaces.CanonicalId(cmd.InvitationId) is not { } invitation || _issued.Contains(invitation)) return;
+        if (Emails.Normalise(cmd.Email) is not { } email) return;
+        if (_members.Values.Contains(email, StringComparer.Ordinal)) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        var waiting = _invitations.Values.Where(i => i.ExpiresAt > at).ToList();
+        if (waiting.Any(i => i.Email == email)) return;
+        if (waiting.Count >= Workspaces.MaxPendingInvitations || _members.Count >= Workspaces.MaxMembers) return;
+        RaiseEvent(new MemberInvitedV1(invitation, email, _name, inviter, Emails.Normalise(cmd.InvitedByEmail), Workspaces.MemberRole, at, at + Workspaces.InvitationTtl, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// The invited person joins. Nothing is raised for: a closed workspace, an invitation that is not waiting (answered,
+    /// withdrawn, never made), one that has expired, an account whose email is not the one invited, a person already in, a full workspace.
+    /// </summary>
+    public void Accept(AcceptInvitation cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (!_invitations.TryGetValue(cmd.InvitationId ?? string.Empty, out var invitation)) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at >= invitation.ExpiresAt) return;
+        if (Workspaces.Person(cmd.MemberId) is not { } member || _members.ContainsKey(member)) return;
+        if (Emails.Normalise(cmd.MemberEmail) != invitation.Email) return;
+        if (_members.Count >= Workspaces.MaxMembers) return;
+        RaiseEvent(new MemberJoinedV1(cmd.InvitationId!.ToLowerInvariant(), member, invitation.Email, Workspaces.MemberRole, at, cmd.Metadata));
+    }
+
+    /// <summary>The invited person says no: only the account whose email was invited, only while the invitation waits.</summary>
+    public void Decline(DeclineInvitation cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (!_invitations.TryGetValue(cmd.InvitationId ?? string.Empty, out var invitation)) return;
+        if (Emails.Normalise(cmd.MemberEmail) != invitation.Email) return;
+        RaiseEvent(new InvitationDeclinedV1(cmd.InvitationId!.ToLowerInvariant(), CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    /// <summary>Any member withdraws an invitation that is still waiting.</summary>
+    public void Cancel(CancelInvitation cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Workspaces.Person(cmd.CancelledBy) is not { } by || !_members.ContainsKey(by)) return;
+        if (!_invitations.ContainsKey(cmd.InvitationId ?? string.Empty)) return;
+        RaiseEvent(new InvitationCancelledV1(cmd.InvitationId!.ToLowerInvariant(), by, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    /// <summary>Only the owner removes, and never themselves: the owner hands the workspace over, closes it, or leaves it alone.</summary>
+    public void Remove(RemoveMember cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Workspaces.Person(cmd.RemovedBy) != _ownerId) return;
+        if (Workspaces.Person(cmd.MemberId) is not { } member || member == _ownerId || !_members.ContainsKey(member)) return;
+        RaiseEvent(new MemberRemovedV1(member, _ownerId, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// A member leaves on their own word. The owner leaves only when nobody else is in it, and then the workspace closes: the last
+    /// one out closes it. With others in it the owner hands it over (hand-over-workspace) or closes it.
+    /// </summary>
+    public void Leave(LeaveWorkspace cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Workspaces.Person(cmd.MemberId) is not { } member || !_members.ContainsKey(member)) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (member != _ownerId) RaiseEvent(new MemberLeftV1(member, at, cmd.Metadata));
+        else if (_members.Count == 1) RaiseEvent(new WorkspaceClosedV1(_ownerId, at, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// The owner hands the workspace to a member: only the owner, only to someone already in it and not themselves, never once it
+    /// is closed. The former owner stays a member; nothing of the account changes.
+    /// </summary>
+    public void HandOver(HandOverWorkspace cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Workspaces.Person(cmd.HandedBy) != _ownerId) return;
+        if (Workspaces.Person(cmd.NewOwnerId) is not { } to || to == _ownerId || !_members.ContainsKey(to)) return;
+        RaiseEvent(new WorkspaceHandedOverV1(_ownerId, to, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    /// <summary>Only the owner closes, once; nobody works in it afterwards. The Worker closes the workspace's account in the same act.</summary>
+    public void Close(CloseWorkspace cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Workspaces.Person(cmd.ClosedBy) != _ownerId) return;
+        RaiseEvent(new WorkspaceClosedV1(_ownerId, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+}

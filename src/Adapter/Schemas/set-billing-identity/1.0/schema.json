@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SetBillingIdentity",
-  "description": "Sets the legal entity the account's invoices name, WHOLE: every field as it should stand from here. On a person's own account (a sole trader is invoiced too) or on an organisation's, replacing the one it was created with. Sent by the person themselves, signed in, never by an agent. The same identity again changes nothing. Produces: BillingIdentitySetV1.",
+  "description": "Sets the legal entity the account's invoices name, WHOLE: every field as it should stand from here. On a person's own account (a sole trader is invoiced too) or on a workspace's. Sent by the person themselves, signed in, never by an agent. The same identity again changes nothing. Produces: BillingIdentitySetV1.",
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." },

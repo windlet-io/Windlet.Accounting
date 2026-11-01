@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "GenerateApiKey",
-  "description": "Records the account's agent key, minted on the account page by the person themselves, signed in, never by an agent: the edge mints the key, answers it once, and sends its hash here. The key the account held before stops working. A person's account only: an organisation takes no key through this command. Produces: ApiKeyGeneratedV1.",
+  "description": "Records the account's agent key, minted on the account page by the person themselves, signed in, never by an agent: the edge mints the key, answers it once, and sends its hash here. The key the account held before stops working. A person's account only: a workspace takes no key through this command. Produces: ApiKeyGeneratedV1.",
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." },

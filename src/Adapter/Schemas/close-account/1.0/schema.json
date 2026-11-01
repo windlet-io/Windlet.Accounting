@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CloseAccount",
-  "description": "Closes this account for good, a person's or an organisation's. The agent key stops working at once; the record of what it did stays, as every event does. IRREVERSIBLE: there is no reopening, and the key that stopped cannot be brought back. Sent by the person themselves, signed in, never by an agent. Ask the person plainly and get their explicit agreement before sending it. Produces: AccountClosedV1.",
+  "description": "Closes this person's account for good; a workspace closes with close-workspace, never here. The agent key stops working at once; the record of what it did stays, as every event does. IRREVERSIBLE: there is no reopening, and the key that stopped cannot be brought back. Sent by the person themselves, signed in, never by an agent. Ask the person plainly and get their explicit agreement before sending it. Produces: AccountClosedV1.",
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." },

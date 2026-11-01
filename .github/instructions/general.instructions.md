@@ -11,8 +11,8 @@ repository's own that it holds every change to, and what its reviewer reads with
 - A command exists only when it has a schema (`src/Adapter/Schemas/<command>/1.0/schema.json`, with `x-source`,
   `x-scope`, and `x-sender: person` where only the signed-in person sends it), a mapper, a handler in the Worker, a
   payload sample and a test. The schema is the API's catalogue entry too: the edge validates and gates on it before the
-  command is queued, and the Worker validates against the same catalogue before it maps. The word is organisation,
-  never workspace.
+  command is queued, and the Worker validates against the same catalogue before it maps. The word in the model is
+  workspace.
 - Who sent a command is its sender, never a field of the schema or the event, only of its metadata: the edge writes `SenderId` and `SenderKind`
   (person, agent, node, admin, system) on every command from the credential, and the Worker lifts them off the payload
   before the schema reads it (`Adapter/Sender.cs`) into the command's metadata, so every event of that command carries
@@ -22,8 +22,8 @@ repository's own that it holds every change to, and what its reviewer reads with
 - Every guard in an aggregate is a silent no-op: the edge refuses in words first, and what reaches the stream that
   cannot apply (a redelivery, an out-of-order replay, an unusable value) is not domain history. A command's `time` is
   its `$applies`, the only clock a change is judged against, with the platform's clock as the fallback the host hands in.
-- Facts are events on the account's stream, keyed by the person's sign-in subject or the organisation's
-  platform-minted id (two aggregates may share an organisation's stream id, as Sudio's do); an event's constructor
+- Facts are events on the account's stream, keyed by the person's sign-in subject or the workspace's
+  platform-minted id (a workspace's `ManagingAccount` and `Collaborating` share its id, as Sudio's do); an event's constructor
   mirrors its properties name for name, because the store rebuilds it through the constructor, and an event that exists
   on a stream is never changed, only versioned.
 - Credentials are hashed at rest and never on a stream in clear; a registration id is a device code and never reaches
