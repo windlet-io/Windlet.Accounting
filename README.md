@@ -93,7 +93,9 @@ dotnet test Windlet.Accounting.slnx
 The tests need nothing: they drive the Worker with an in-memory repository that rebuilds every aggregate from its stream.
 The host needs a KurrentDB and a RabbitMQ; `appsettings.Development.json` points at local ones (`EVENTSTORE_LINK`,
 `BUS_LINK`), and production gets every value from the environment under the same names (`QUEUE_NAME`, `EVENT_CATEGORY`,
-`REGISTRATION_TTL_MINUTES`, the store's certificate when it has one). No secret is ever committed.
+`REGISTRATION_TTL_MINUTES`, the store's certificate when it has one, and for an invitation's email `MAILGUN_BASE_URL`,
+`MAILGUN_DOMAIN`, `MAILGUN_FROM`, `PUBLIC_APP_URL` and the secret `MAILGUN_API_KEY`: without the key nothing is sent and nothing is
+recorded). No secret is ever committed.
 
 ```bash
 dotnet run --project Host          # consumes sbq-windlet-accounting

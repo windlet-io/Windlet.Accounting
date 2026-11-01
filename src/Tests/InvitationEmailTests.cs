@@ -62,8 +62,8 @@ public class InvitationEmailTests
         {
             Assert.That(mail.To, Is.EqualTo("maria@example.com"));
             Assert.That(mail.Subject, Is.EqualTo("owner@example.com invited you to a workspace on Windlet"), "no free text in the subject");
-            Assert.That(mail.Text, Does.Contain("\"Acme Robotics\"").And.Contain("https://windlet.test/account").And.Contain("ignore this email"));
-            Assert.That(mail.Html, Does.Contain("href=\"https://windlet.test/account\"").And.Contain(">Open Windlet</a>"));
+            Assert.That(mail.Text, Does.Contain("\"Acme Robotics\"").And.Contain("https://windlet.test/accounts").And.Contain("ignore this email"));
+            Assert.That(mail.Html, Does.Contain("href=\"https://windlet.test/accounts\"").And.Contain(">Open Windlet</a>"));
             Assert.That(Of<InvitationEmailedV1>().Single().InvitationId, Is.EqualTo("a1b2c3d4-0000-4000-8000-000000000001"), "a redelivery sends nothing more");
         });
     }

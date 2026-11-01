@@ -44,7 +44,7 @@ public static class InvitationEmails
     {
         workspaceName = Plain(workspaceName);
         var who = string.IsNullOrWhiteSpace(inviterEmail) ? "Someone" : Plain(inviterEmail.Trim());
-        var link = $"{siteUrl.TrimEnd('/')}/account";
+        var link = $"{siteUrl.TrimEnd('/')}/accounts";
         var until = expiresAt.ToUniversalTime().ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
         // The subject carries no text a person typed: a workspace's name is free text, and the inbox line is where a lure works.
         var subject = $"{who} invited you to a workspace on Windlet";
