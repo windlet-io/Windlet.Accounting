@@ -244,18 +244,48 @@ public class FundingTests
     }
 
     [Test]
+    public void A_part_restored_gives_back_only_that_part_and_once()
+    {
+        var (worker, payments) = WithPayments();
+        Bought();
+        TakenBack("dp_1", 30_000_000);
+        Restored("dp_1", 10_000_000);
+        Restored("dp_1", 10_000_000);
+
+        AskRefund(worker, 30_010_000);
+        Assert.That(payments.Asked, Is.Empty, "30 of 50 left, 10 of it back: 30 is what the payment still holds");
+        AskRefund(worker, 30_000_000);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payments.Asked.Single().Amount, Is.EqualTo(30_000_000));
+            Assert.That(Facts<CashRestoredV1>(), Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void A_refund_of_less_than_a_whole_cent_is_not_asked()
+    {
+        var (worker, payments) = WithPayments();
+        Bought();
+
+        AskRefund(worker, 14_999);
+
+        Assert.That(payments.Asked, Is.Empty);
+    }
+
+    [Test]
     public void A_refund_never_asks_past_what_the_payment_holds_and_a_restored_dispute_gives_it_back()
     {
         var (worker, payments) = WithPayments();
         Bought();
         TakenBack("dp_1", 50_000_000);
 
-        AskRefund(worker, 1);
+        AskRefund(worker, 10_000);
         AskRefund(worker, null);
         Assert.That(payments.Asked, Is.Empty);
 
         Restored("dp_1", 50_000_000);
-        AskRefund(worker, 50_000_001);
+        AskRefund(worker, 50_010_000);
         Assert.That(payments.Asked, Is.Empty);
         AskRefund(worker, null);
         Assert.That(payments.Asked.Single().Amount, Is.Null, "all that is left");

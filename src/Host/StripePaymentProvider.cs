@@ -8,12 +8,13 @@ namespace Host;
 /// <summary>
 /// The payment provider: Stripe, on a restricted key that reads Checkout Sessions and writes Refunds. A payment is known by its Checkout Session; the
 /// refund goes against the session's payment, in the charge's own terms: the cash asked for is before tax, so the tax that came with it goes back too.
-/// The refund's id is Stripe's idempotency key, so a redelivered command never refunds twice. A failure is logged and recorded nowhere: the fact comes from
-/// the webhook alone. The only file of this component that names the provider.
+/// The refund's id is Stripe's idempotency key and is on the refund itself, so a command sent again never refunds twice, even after the key has expired. A
+/// failure is logged and recorded nowhere: the fact comes from the webhook alone. The only file of this component that names the provider.
 /// </summary>
 public sealed class StripePaymentProvider(IStripeClient client, ILogger<StripePaymentProvider> logger) : IPaymentProvider
 {
     private const long MillionthsPerCent = 10_000;
+    private const string RefundKey = "windlet_refund";
 
     public void Refund(PaymentRefund refund)
     {
@@ -26,18 +27,24 @@ public sealed class StripePaymentProvider(IStripeClient client, ILogger<StripePa
                 return;
             }
             long? cents = null;
-            if (refund.Amount is { } cash && (cents = Gross(cash, session.AmountSubtotal, session.AmountTotal)) is null)
+            if (refund.Amount is { } cash && (cents = Gross(cash, session.AmountSubtotal, session.AmountTotal)) is null or <= 0)
             {
                 // Never let a part asked for become the whole: no amount on a refund means all of it.
                 logger.LogError("Refund {Refund}: its payment holds no amounts to take a part of", refund.RefundId);
                 return;
             }
-            var created = new RefundService(client).Create(new RefundCreateOptions
+            var refunds = new RefundService(client);
+            if (refunds.List(new RefundListOptions { PaymentIntent = payment, Limit = 100 }).Data.Any(r => r.Metadata?.GetValueOrDefault(RefundKey) == refund.RefundId))
+            {
+                logger.LogInformation("Refund {Refund} was already asked of the payment provider", refund.RefundId);
+                return;
+            }
+            var created = refunds.Create(new RefundCreateOptions
             {
                 PaymentIntent = payment,
                 Amount = cents,
                 Reason = RefundReasons.RequestedByCustomer,
-                Metadata = new Dictionary<string, string> { ["windlet_refund"] = refund.RefundId, ["reason"] = refund.Reason }
+                Metadata = new Dictionary<string, string> { [RefundKey] = refund.RefundId, ["reason"] = refund.Reason }
             }, new RequestOptions { IdempotencyKey = $"refund-cash-{refund.TenantId}-{refund.RefundId}" });
             logger.LogInformation("Refund {Refund} asked of the payment provider: {Status}", refund.RefundId, created.Status);
         }

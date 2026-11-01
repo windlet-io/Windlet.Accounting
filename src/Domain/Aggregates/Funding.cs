@@ -20,6 +20,8 @@ public partial class Funding : AggregateBase
     public const long MaxGrant = 1_000_000_000_000;
     /// <summary>The most one fact of the provider's moves: no purchase comes near it, and past it the figure is not one anyone paid.</summary>
     public const long MaxAmount = 1_000_000_000_000;
+    /// <summary>What the provider counts in: a refund asks for whole ones, so a part never rounds to something else.</summary>
+    public const long MillionthsPerCent = 10_000;
     /// <summary>A purchase through the provider's payment page: the one kind until automatic top-up.</summary>
     public const string TopUp = "top-up";
 
@@ -30,8 +32,8 @@ public partial class Funding : AggregateBase
     private readonly Dictionary<string, long> _bought = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Reversal> _reversals = new(StringComparer.Ordinal);
 
-    /// <summary>Cash taken back under a Ref: the payment it reverses, how much, and whether it came back.</summary>
-    private sealed record Reversal(string PaymentRef, long Amount, bool Restored);
+    /// <summary>Cash taken back under a Ref: the payment it reverses, how much, and how much of it came back.</summary>
+    private sealed record Reversal(string PaymentRef, long Amount, long Restored);
 
     public Funding()
     {
@@ -58,13 +60,13 @@ public partial class Funding : AggregateBase
     private void Apply(CashTakenBackV1 evt)
     {
         _id = evt.Metadata["$correlationId"];
-        _reversals[evt.Ref] = new Reversal(evt.PaymentRef, evt.Amount, false);
+        _reversals[evt.Ref] = new Reversal(evt.PaymentRef, evt.Amount, 0);
     }
 
     private void Apply(CashRestoredV1 evt)
     {
         _id = evt.Metadata["$correlationId"];
-        _reversals[evt.Ref] = _reversals[evt.Ref] with { Restored = true };
+        _reversals[evt.Ref] = _reversals[evt.Ref] with { Restored = evt.Amount };
     }
 
     /// <summary>A payment the provider confirmed, once per PaymentRef, whether the account is still open or not.</summary>
@@ -103,7 +105,7 @@ public partial class Funding : AggregateBase
         Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
         if (!Reference(cmd.Ref) || cmd.Amount <= 0 || cmd.At <= DateTime.UnixEpoch) return;
         var reason = InputText.Sanitise(cmd.Reason, ReasonMaxLength);
-        if (reason is null || !_reversals.TryGetValue(cmd.Ref, out var taken) || taken.Restored || cmd.Amount > taken.Amount) return;
+        if (reason is null || !_reversals.TryGetValue(cmd.Ref, out var taken) || taken.Restored > 0 || cmd.Amount > taken.Amount) return;
         RaiseEvent(new CashRestoredV1(cmd.Ref, cmd.Amount, reason, cmd.At, cmd.Metadata));
     }
 
@@ -117,8 +119,8 @@ public partial class Funding : AggregateBase
         Ensure.NotNull(provider, nameof(provider));
         var reason = InputText.Sanitise(cmd.Reason, ReasonMaxLength);
         if (reason is null || !Reference(cmd.RefundId) || !_bought.TryGetValue(cmd.PaymentRef ?? string.Empty, out var bought)) return;
-        var left = bought - _reversals.Values.Where(r => r.PaymentRef == cmd.PaymentRef && !r.Restored).Sum(r => r.Amount);
-        if (left <= 0 || cmd.Amount is <= 0 || cmd.Amount > left) return;
+        var left = bought - _reversals.Values.Where(r => r.PaymentRef == cmd.PaymentRef).Sum(r => r.Amount - r.Restored);
+        if (left <= 0 || cmd.Amount is <= 0 || cmd.Amount > left || cmd.Amount % MillionthsPerCent is not (0 or null)) return;
         provider.Refund(new PaymentRefund(cmd.TenantId, cmd.PaymentRef!, cmd.Amount, cmd.RefundId, reason));
     }
 
