@@ -37,7 +37,9 @@ namespace Host
                     {
                         options.SingleLine = true;
                         options.TimestampFormat = "yyyy-MM-dd HH:mm:ss ";
+                        options.IncludeScopes = true;
                     });
+                    logging.AddShippedLogs();
                     logging.AddFilter("Microsoft.*", LogLevel.Error);
                     logging.AddFilter("System.Net.Http.*", LogLevel.Error);
                 })

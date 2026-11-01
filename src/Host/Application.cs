@@ -97,10 +97,12 @@ public class Application : IHostedService
             {
                 _logger.LogInformation("Received message with delivery tag: {DeliveryTag} from queue: {Queue}", ea.DeliveryTag, _settings.QueueName);
                 var message = default(CloudEventRequest);
+                using var logScope = new CommandLogScope(_logger);
                 try
                 {
                     var body = ea.Body.ToArray();
                     message = JsonSerializer.Deserialize<CloudEventRequest>(Encoding.UTF8.GetString(body));
+                    logScope.Open(message);
 
                     _domainRepository = new EventStoreDomainRepository(_settings.EventCategory, SharedKurrentDbClient.BuildClient(_settings));
                     _worker = new Worker(_domainRepository,
