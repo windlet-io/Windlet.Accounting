@@ -15,7 +15,7 @@ namespace Domain.Aggregates;
 public partial class ConfiguringPlatform : AggregateBase
 {
     public const int NameMaxLength = 64;
-    public const int ValueMaxLength = 256;
+    public const int ValueMaxLength = 4096;
 
     private string _id = string.Empty;
     public override string AggregateId => _id;
