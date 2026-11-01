@@ -40,6 +40,59 @@ public class WorkspaceTests
     private List<Evento.Event> Events => _repo.EventStore.TryGetValue(Workspace, out var e) ? e : [];
     private List<T> Of<T>() => Events.OfType<T>().ToList();
 
+    // ── A redelivery from before a later act changes nothing ──
+
+    [Test]
+    public void A_removal_redelivered_after_the_member_came_back_takes_nobody_out()
+    {
+        const string second = "a1b2c3d4-0000-4000-8000-000000000002";
+        var removal = Created.AddHours(2);
+        Create();
+        Invite();
+        Accept();
+        Send("remove-member", removal);
+        Invite(removal.AddHours(1), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+        Accept(removal.AddHours(2), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+
+        Send("remove-member", removal);
+
+        Assert.That(Of<MemberRemovedV1>(), Has.Count.EqualTo(1));
+        Send("remove-member", removal.AddHours(3));
+        Assert.That(Of<MemberRemovedV1>(), Has.Count.EqualTo(2), "a new removal takes them out");
+    }
+
+    [Test]
+    public void A_departure_redelivered_after_the_member_came_back_takes_nobody_out()
+    {
+        const string second = "a1b2c3d4-0000-4000-8000-000000000002";
+        var departure = Created.AddHours(2);
+        Create();
+        Invite();
+        Accept();
+        Send("leave-workspace", departure);
+        Invite(departure.AddHours(1), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+        Accept(departure.AddHours(2), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+
+        Send("leave-workspace", departure);
+
+        Assert.That(Of<MemberLeftV1>(), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void A_hand_over_redelivered_after_it_was_handed_back_hands_nothing()
+    {
+        var first = Created.AddHours(2);
+        Create();
+        Invite();
+        Accept();
+        Send("hand-over-workspace", first);
+        Send("hand-over-workspace", first.AddHours(1), new Dictionary<string, dynamic?> { ["NewOwnerId"] = Owner, ["HandedBy"] = Maria });
+
+        Send("hand-over-workspace", first);
+
+        Assert.That(Of<WorkspaceHandedOverV1>().Select(h => h.ToOwnerId), Is.EqualTo(new[] { Maria, Owner }));
+    }
+
     // ── Opening it: a name alone, under the id the platform minted ──
 
     [Test]

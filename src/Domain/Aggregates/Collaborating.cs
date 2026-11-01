@@ -26,6 +26,9 @@ public class Collaborating : AggregateBase
     private readonly Dictionary<string, (string Email, DateTime ExpiresAt)> _invitations = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Every invitation id ever issued here, answered or not: a redelivered invite must never bring one back.</summary>
     private readonly HashSet<string> _issued = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>When each person now in it joined, and when its owner became one: a command stamped no later speaks of an earlier time, so it is a redelivery.</summary>
+    private readonly Dictionary<string, DateTime> _joinedAt = new(StringComparer.Ordinal);
+    private DateTime _ownerSince;
     private bool Exists => _id.Length > 0;
 
     public Collaborating()
@@ -49,6 +52,8 @@ public class Collaborating : AggregateBase
         _name = evt.Name;
         _ownerId = evt.OwnerId;
         _members[evt.OwnerId] = evt.OwnerEmail ?? string.Empty;
+        _joinedAt[evt.OwnerId] = evt.CreatedAt;
+        _ownerSince = evt.CreatedAt;
     }
 
     private void Apply(MemberInvitedV1 evt)
@@ -61,6 +66,7 @@ public class Collaborating : AggregateBase
     {
         _invitations.Remove(evt.InvitationId);
         _members[evt.MemberId] = evt.Email;
+        _joinedAt[evt.MemberId] = evt.JoinedAt;
     }
 
     private void Apply(InvitationDeclinedV1 evt) => _invitations.Remove(evt.InvitationId);
@@ -68,7 +74,11 @@ public class Collaborating : AggregateBase
     private void Apply(MemberRemovedV1 evt) => _members.Remove(evt.MemberId);
     private void Apply(MemberLeftV1 evt) => _members.Remove(evt.MemberId);
     private void Apply(WorkspaceClosedV1 evt) => _closed = true;
-    private void Apply(WorkspaceHandedOverV1 evt) => _ownerId = evt.ToOwnerId;
+    private void Apply(WorkspaceHandedOverV1 evt)
+    {
+        _ownerId = evt.ToOwnerId;
+        _ownerSince = evt.HandedOverAt;
+    }
 
     /// <summary>
     /// Opens the workspace with its creator as owner. A redelivery finds it open and adds nothing. Refused silently: an id that
@@ -148,7 +158,10 @@ public class Collaborating : AggregateBase
         RaiseEvent(new InvitationCancelledV1(cmd.InvitationId!.ToLowerInvariant(), by, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
-    /// <summary>Only the owner removes, and never themselves: the owner hands the workspace over, closes it, or leaves it alone.</summary>
+    /// <summary>
+    /// Only the owner removes, and never themselves: the owner hands the workspace over, closes it, or leaves it alone. A removal
+    /// stamped no later than the member's join is a redelivery of one from before they came back, and takes nobody out.
+    /// </summary>
     public void Remove(RemoveMember cmd, DateTime utcNow)
     {
         Ensure.NotNull(cmd, nameof(cmd));
@@ -156,12 +169,15 @@ public class Collaborating : AggregateBase
         if (!Exists || _closed) return;
         if (Workspaces.Person(cmd.RemovedBy) != _ownerId) return;
         if (Workspaces.Person(cmd.MemberId) is not { } member || member == _ownerId || !_members.ContainsKey(member)) return;
-        RaiseEvent(new MemberRemovedV1(member, _ownerId, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at <= _joinedAt[member]) return;
+        RaiseEvent(new MemberRemovedV1(member, _ownerId, at, cmd.Metadata));
     }
 
     /// <summary>
     /// A member leaves on their own word. The owner leaves only when nobody else is in it, and then the workspace closes: the last
-    /// one out closes it. With others in it the owner hands it over (hand-over-workspace) or closes it.
+    /// one out closes it. With others in it the owner hands it over (hand-over-workspace) or closes it. A departure stamped no later
+    /// than the member's join is a redelivery of one from before they came back.
     /// </summary>
     public void Leave(LeaveWorkspace cmd, DateTime utcNow)
     {
@@ -170,13 +186,15 @@ public class Collaborating : AggregateBase
         if (!Exists || _closed) return;
         if (Workspaces.Person(cmd.MemberId) is not { } member || !_members.ContainsKey(member)) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at <= _joinedAt[member]) return;
         if (member != _ownerId) RaiseEvent(new MemberLeftV1(member, at, cmd.Metadata));
         else if (_members.Count == 1) RaiseEvent(new WorkspaceClosedV1(_ownerId, at, cmd.Metadata));
     }
 
     /// <summary>
     /// The owner hands the workspace to a member: only the owner, only to someone already in it and not themselves, never once it
-    /// is closed. The former owner stays a member; nothing of the account changes.
+    /// is closed. The former owner stays a member; nothing of the account changes. One stamped no later than the owner became owner, or
+    /// the member joined, is a redelivery of one from before: it hands nothing back.
     /// </summary>
     public void HandOver(HandOverWorkspace cmd, DateTime utcNow)
     {
@@ -185,7 +203,9 @@ public class Collaborating : AggregateBase
         if (!Exists || _closed) return;
         if (Workspaces.Person(cmd.HandedBy) != _ownerId) return;
         if (Workspaces.Person(cmd.NewOwnerId) is not { } to || to == _ownerId || !_members.ContainsKey(to)) return;
-        RaiseEvent(new WorkspaceHandedOverV1(_ownerId, to, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at <= _ownerSince || at <= _joinedAt[to]) return;
+        RaiseEvent(new WorkspaceHandedOverV1(_ownerId, to, at, cmd.Metadata));
     }
 
     /// <summary>Only the owner closes, once; nobody works in it afterwards. The Worker closes the workspace's account in the same act.</summary>
