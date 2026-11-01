@@ -32,7 +32,7 @@ public class SchemaCatalogueTests
         var schemas = SchemaFiles.Select(SchemaIdOf).Order().ToList();
         var mappers = MapperSchemaIds.Order().ToList();
         Assert.That(schemas, Is.EqualTo(mappers), "a command exists only when it has a schema, and a schema only for a command the Worker handles");
-        Assert.That(schemas, Has.Count.EqualTo(32));
+        Assert.That(schemas, Has.Count.EqualTo(33));
         Assert.That(SchemaCatalogue.FromDirectory().Ids.Order(), Is.EqualTo(schemas));
     }
 
@@ -70,11 +70,11 @@ public class SchemaCatalogueTests
         var byScope = SchemaFiles.ToDictionary(SchemaIdOf, f => JsonNode.Parse(File.ReadAllText(f))!["x-scope"]!.GetValue<string>());
         Assert.Multiple(() =>
         {
-            foreach (var person in new[] { "set-billing-identity/1.0", "close-account/1.0", "generate-api-key/1.0", "approve-registration/1.0", "deny-registration/1.0", "approve-admin-registration/1.0", "deny-admin-registration/1.0" })
+            foreach (var person in new[] { "close-account/1.0", "generate-api-key/1.0", "approve-registration/1.0", "deny-registration/1.0", "approve-admin-registration/1.0", "deny-admin-registration/1.0" })
                 Assert.That(bySender[person], Is.EqualTo("person"), person);
             foreach (var platform in new[] { "onboard-individual/1.0", "request-registration/1.0", "claim-registration/1.0", "request-admin-registration/1.0", "claim-admin-registration/1.0", "post-support-reply/1.0" })
                 Assert.That((byScope[platform], bySender[platform]), Is.EqualTo(("platform", (string?)null)), platform);
-            foreach (var admin in new[] { "approve-admin-registration/1.0", "deny-admin-registration/1.0", "revoke-admin-key/1.0", "submit-support-reply/1.0", "set-platform-setting/1.0" })
+            foreach (var admin in new[] { "approve-admin-registration/1.0", "deny-admin-registration/1.0", "revoke-admin-key/1.0", "submit-support-reply/1.0", "set-platform-setting/1.0", "grant-cash/1.0" })
                 Assert.That(byScope[admin], Is.EqualTo("admin"), admin);
         });
     }

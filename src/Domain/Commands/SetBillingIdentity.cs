@@ -4,8 +4,7 @@ namespace Domain.Commands;
 
 /// <summary>
 /// Sets the legal entity the account's invoices name, whole: every field as it should stand from here. Sent by the person
-/// themselves on their own account (a sole trader) or on a workspace's route (its billing, spec#123 decision 3's billing.edit
-/// when the roles come). TenantId is the account, bound by the edge to the route.
+/// or their agent on their own account (a sole trader), or by a workspace's owner on its route (spec#203 decision 9). TenantId is the account, bound by the edge to the route.
 /// </summary>
 public class SetBillingIdentity : Command
 {

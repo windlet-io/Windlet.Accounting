@@ -193,6 +193,9 @@ public class Worker
                 case SetPlatformSetting setPlatformSetting:
                     aggregate = Handle(setPlatformSetting);
                     break;
+                case GrantCash grantCash:
+                    aggregate = Handle(grantCash);
+                    break;
                 case SetSetting setSetting:
                     aggregate = OnAccount(setSetting.Metadata["$correlationId"], nameof(SetSetting), a => a.SetSetting(setSetting, _options.UtcNow()));
                     break;
@@ -667,6 +670,15 @@ public class Worker
     {
         var aggregate = TryGet<Domain.Aggregates.ConfiguringPlatform>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.ConfiguringPlatform.Create();
         aggregate.Set(command, _options.UtcNow());
+        return aggregate;
+    }
+
+    // ── An account's cash (Funding, behavioralstate/spec#203): on the tenant's id, born with its first fact ──────────
+
+    private IAggregate Handle(GrantCash command)
+    {
+        var aggregate = TryGet<Domain.Aggregates.Funding>(command.Metadata["$correlationId"]) ?? Domain.Aggregates.Funding.Create();
+        aggregate.Grant(command, _options.UtcNow());
         return aggregate;
     }
 

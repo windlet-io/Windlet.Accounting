@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GrantCash",
+  "description": "Gives an account cash, for a test, compensation or beta credit (behavioralstate/spec#203). TenantId is the account; the edge refuses one that is not open. The same GrantId again counts once. Produces: CashGrantedV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account." },
+    "GrantId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?!\\n)$", "minLength": 1, "maxLength": 64, "description": "The grant's own id." },
+    "Amount": { "type": "integer", "minimum": 1, "maximum": 1000000000000, "description": "Whole millionths of the menu's currency." },
+    "Reason": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "Why it is given." }
+  },
+  "required": ["TenantId", "GrantId", "Amount", "Reason"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "admin",
+  "impact": {
+    "categories": ["financial"],
+    "confirmation": "required",
+    "warning": "The account holds this cash from the moment it is granted, and a fact on a stream is never taken back."
+  }
+}

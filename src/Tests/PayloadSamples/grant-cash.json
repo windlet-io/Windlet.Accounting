@@ -1,0 +1,16 @@
+{
+  "id": "c2000000-0000-4000-8000-0000000000c1",
+  "time": "2026-11-01T10:00:00.000Z",
+  "type": "GrantCash",
+  "source": "accounting",
+  "dataSchema": "grant-cash/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "SenderId": "9a1b2c3d-0000-4000-8000-00000000ad01",
+    "SenderKind": "admin",
+    "GrantId": "beta-credit-1",
+    "Amount": 25000000,
+    "Reason": "beta credit"
+  }
+}
