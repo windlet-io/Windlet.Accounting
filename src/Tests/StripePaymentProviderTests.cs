@@ -14,7 +14,7 @@ public class StripePaymentProviderTests
 {
     private const string Session = "cs_test_1";
 
-    private sealed class Wire(string sessionJson, HttpStatusCode refundStatus = HttpStatusCode.OK, string refundsListed = "") : HttpMessageHandler
+    private sealed class Wire(string sessionJson, HttpStatusCode refundStatus = HttpStatusCode.OK, string refundsListed = "", string refundsOnNextPage = "") : HttpMessageHandler
     {
         public List<(HttpMethod Method, string Path, string Body, string? IdempotencyKey)> Asked { get; } = [];
 
@@ -23,7 +23,11 @@ public class StripePaymentProviderTests
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(token);
             Asked.Add((request.Method, request.RequestUri!.AbsolutePath, WebUtility.UrlDecode(body), request.Headers.TryGetValues("Idempotency-Key", out var keys) ? keys.Single() : null));
             if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/v1/refunds")
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($$"""{"object":"list","has_more":false,"data":[{{refundsListed}}]}""", Encoding.UTF8, "application/json") };
+            {
+                var later = request.RequestUri.Query.Contains("starting_after");
+                var page = $$"""{"object":"list","has_more":{{(!later && refundsOnNextPage.Length > 0 ? "true" : "false")}},"data":[{{(later ? refundsOnNextPage : refundsListed)}}]}""";
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(page, Encoding.UTF8, "application/json") };
+            }
             var isSession = request.RequestUri.AbsolutePath.Contains("/checkout/sessions/");
             var json = isSession ? sessionJson : refundStatus == HttpStatusCode.OK ? """{"id":"re_1","object":"refund","status":"pending"}""" : """{"error":{"type":"invalid_request_error","code":"charge_already_refunded"}}""";
             return new HttpResponseMessage(isSession ? HttpStatusCode.OK : refundStatus) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
@@ -33,9 +37,9 @@ public class StripePaymentProviderTests
     private static string SessionJson(string? paymentIntent = "pi_1", long? subtotal = 5000, long? total = 6100) =>
         $$"""{"id":"{{Session}}","object":"checkout.session","payment_intent":{{(paymentIntent is null ? "null" : $"\"{paymentIntent}\"")}},"amount_subtotal":{{(subtotal is null ? "null" : subtotal)}},"amount_total":{{(total is null ? "null" : total)}}}""";
 
-    private static (StripePaymentProvider Provider, Wire Wire) Provider(string sessionJson, HttpStatusCode refundStatus = HttpStatusCode.OK, string refundsListed = "")
+    private static (StripePaymentProvider Provider, Wire Wire) Provider(string sessionJson, HttpStatusCode refundStatus = HttpStatusCode.OK, string refundsListed = "", string refundsOnNextPage = "")
     {
-        var wire = new Wire(sessionJson, refundStatus, refundsListed);
+        var wire = new Wire(sessionJson, refundStatus, refundsListed, refundsOnNextPage);
         var client = new StripeClient("rk_test_fake", httpClient: new SystemNetHttpClient(new HttpClient(wire)));
         return (new StripePaymentProvider(client, NullLogger<StripePaymentProvider>.Instance), wire);
     }
@@ -68,6 +72,29 @@ public class StripePaymentProviderTests
         provider.Refund(Ask(10_000_000));
 
         Assert.That(wire.Asked.Where(a => a.Method == HttpMethod.Post), Is.Empty);
+    }
+
+    [Test]
+    public void A_refund_id_on_a_later_page_of_the_payments_refunds_is_not_asked_again()
+    {
+        var (provider, wire) = Provider(SessionJson(),
+            refundsListed: """{"id":"re_1","object":"refund","status":"succeeded","metadata":{"windlet_refund":"r-0"}}""",
+            refundsOnNextPage: """{"id":"re_0","object":"refund","status":"succeeded","metadata":{"windlet_refund":"r-1"}}""");
+
+        provider.Refund(Ask(10_000_000));
+
+        Assert.That(wire.Asked.Where(a => a.Method == HttpMethod.Post), Is.Empty);
+    }
+
+    [TestCase("failed")]
+    [TestCase("canceled")]
+    public void A_refund_id_whose_refund_the_provider_gave_up_on_is_asked_again(string status)
+    {
+        var (provider, wire) = Provider(SessionJson(), refundsListed: $$$"""{"id":"re_0","object":"refund","status":"{{{status}}}","metadata":{"windlet_refund":"r-1"}}""");
+
+        provider.Refund(Ask(10_000_000));
+
+        Assert.That(wire.Asked.Where(a => a.Method == HttpMethod.Post).Count(), Is.EqualTo(1));
     }
 
     [Test]

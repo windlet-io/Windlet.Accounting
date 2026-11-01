@@ -8,8 +8,9 @@ namespace Host;
 /// <summary>
 /// The payment provider: Stripe, on a restricted key that reads Checkout Sessions and writes Refunds. A payment is known by its Checkout Session; the
 /// refund goes against the session's payment, in the charge's own terms: the cash asked for is before tax, so the tax that came with it goes back too.
-/// The refund's id is Stripe's idempotency key and is on the refund itself, so a command sent again never refunds twice, even after the key has expired. A
-/// failure is logged and recorded nowhere: the fact comes from the webhook alone. The only file of this component that names the provider.
+/// The refund's id is Stripe's idempotency key and is on the refund itself, so a command sent again never refunds twice, even after the key has expired; a
+/// refund Stripe failed or cancelled holds its id no longer, so it can be asked again once its key has expired. A failure is logged and recorded nowhere: the
+/// fact comes from the webhook alone. The only file of this component that names the provider.
 /// </summary>
 public sealed class StripePaymentProvider(IStripeClient client, ILogger<StripePaymentProvider> logger) : IPaymentProvider
 {
@@ -34,7 +35,7 @@ public sealed class StripePaymentProvider(IStripeClient client, ILogger<StripePa
                 return;
             }
             var refunds = new RefundService(client);
-            if (refunds.List(new RefundListOptions { PaymentIntent = payment, Limit = 100 }).Data.Any(r => r.Metadata?.GetValueOrDefault(RefundKey) == refund.RefundId))
+            if (refunds.ListAutoPaging(new RefundListOptions { PaymentIntent = payment, Limit = 100 }).Any(r => r.Status is not ("failed" or "canceled") && r.Metadata?.GetValueOrDefault(RefundKey) == refund.RefundId))
             {
                 logger.LogInformation("Refund {Refund} was already asked of the payment provider", refund.RefundId);
                 return;
