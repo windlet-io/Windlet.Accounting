@@ -59,7 +59,7 @@ KurrentDB
 | | `record-cash-bought` | the platform (the edge's webhook) | `CashBoughtV1`, once per `PaymentRef`, the amount before tax |
 | | `record-cash-taken-back` | the platform (the edge's webhook) | `CashTakenBackV1`, once per `Ref`, a refund or a dispute's withdrawal; it can leave the balance below zero |
 | | `record-cash-restored` | the platform (the edge's webhook) | `CashRestoredV1`, once for a `Ref` taken back, for no more than was taken |
-| | `refund-cash` | an administrator, or their agent | nothing: it asks the payment provider through the seam (`IPaymentProvider`), and the provider's webhook brings the fact. Only with `PAYMENTS_API_KEY`; without it, or for a payment it does not hold or more than is left, nothing is asked |
+| | `refund-cash` | an administrator, or their agent | nothing: it asks the payment provider through the seam (`IPaymentProvider`), and the provider's webhook brings the fact. Only with `PAYMENTS_API_KEY`; without it, or for a payment it does not hold, more than is left, less than a whole cent or a refund id already on the payment, nothing is asked |
 
 Each command's schema is under `src/Adapter/Schemas/<command>/1.0/schema.json`, in the shape of the API's catalogue; its
 `x-scope` (`platform`, `tenant`, `admin`) and `x-sender` are the edge's gates, and the Worker refuses a payload the schema
@@ -107,7 +107,7 @@ The host needs a KurrentDB and a RabbitMQ; `appsettings.Development.json` points
 `BUS_LINK`), and production gets every value from the environment under the same names (`QUEUE_NAME`, `EVENT_CATEGORY`,
 `REGISTRATION_TTL_MINUTES`, the store's certificate when it has one, and for an invitation's email `MAILGUN_BASE_URL`,
 `MAILGUN_DOMAIN`, `MAILGUN_FROM`, `PUBLIC_APP_URL` and the secret `MAILGUN_API_KEY`: without the key nothing is sent and nothing is
-recorded; for a refund the secret `PAYMENTS_API_KEY`, a restricted key that writes refunds and reads Checkout Sessions, which a development host takes in
+recorded; for a refund the secret `PAYMENTS_API_KEY`, a restricted key that writes and lists refunds and reads Checkout Sessions, which a development host takes in
 test mode alone). No secret is ever committed.
 
 ```bash
