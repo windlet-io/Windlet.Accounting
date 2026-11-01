@@ -23,7 +23,7 @@ repository's own that it holds every change to, and what its reviewer reads with
   cannot apply (a redelivery, an out-of-order replay, an unusable value) is not domain history. A command's `time` is
   its `$applies`, the only clock a change is judged against, with the platform's clock as the fallback the host hands in.
 - Facts are events on the account's stream, keyed by the person's sign-in subject or the workspace's
-  platform-minted id (a workspace's `ManagingAccount` and `Collaborating` share its id, as Sudio's do); an event's constructor
+  platform-minted id (an account's `ManagingAccount` and `Funding`, and a workspace's `Collaborating`, share its id, as Sudio's do); an event's constructor
   mirrors its properties name for name, because the store rebuilds it through the constructor, and an event that exists
   on a stream is never changed, only versioned.
 - Credentials are hashed at rest and never on a stream in clear; a registration id is a device code and never reaches
