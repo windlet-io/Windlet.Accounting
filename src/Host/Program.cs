@@ -48,6 +48,12 @@ namespace Host
                     var settings = configuration.Get<Settings>() ?? new Settings();
                     services.AddSingleton(settings);
                     services.AddSingleton(configuration);
+                    // The mail provider: only with its key; without it an invitation's email is logged as not sent.
+                    if (!string.IsNullOrWhiteSpace(settings.MailgunApiKey))
+                        services.AddSingleton<Domain.Services.IEmailDelivery>(sp => new MailgunEmailDelivery(
+                            new HttpClient { Timeout = TimeSpan.FromSeconds(10) },
+                            new MailgunOptions(settings.MailgunBaseUrl, settings.MailgunDomain, settings.MailgunFrom, settings.MailgunApiKey),
+                            sp.GetRequiredService<ILogger<MailgunEmailDelivery>>()));
                     services.AddSingleton<Application>();
                     var factory = new ConnectionFactory() { Uri = new Uri(settings.BUS_LINK) };
                     services.AddSingleton<IConnectionFactory>(factory);

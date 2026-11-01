@@ -25,4 +25,16 @@ public class Settings
     /// <summary>How long an agent's registration stays approvable (mirrors the API's Onboarding:RegistrationTtlMinutes).</summary>
     [ConfigurationKeyName("REGISTRATION_TTL_MINUTES")]
     public int RegistrationTtlMinutes { get; set; } = 15;
+    // The mail provider: an invitation to a workspace is emailed. Without the key nothing is sent (logged).
+    [ConfigurationKeyName("MAILGUN_BASE_URL")]
+    public string MailgunBaseUrl { get; set; } = "https://api.eu.mailgun.net";
+    [ConfigurationKeyName("MAILGUN_DOMAIN")]
+    public string MailgunDomain { get; set; } = string.Empty;
+    [ConfigurationKeyName("MAILGUN_FROM")]
+    public string MailgunFrom { get; set; } = string.Empty;
+    [ConfigurationKeyName("MAILGUN_API_KEY")]
+    public string MailgunApiKey { get; set; } = string.Empty;
+    /// <summary>The site an email links to.</summary>
+    [ConfigurationKeyName("PUBLIC_APP_URL")]
+    public string PublicAppUrl { get; set; } = "https://windlet.io";
 }

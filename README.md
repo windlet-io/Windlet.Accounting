@@ -44,6 +44,7 @@ KurrentDB
 | | `record-output-failure` | the platform, when the market recorded `OutputFailed` | `OutputFailureRecordedV1`, once per order: the reason, for the credit the bill will give |
 | `Collaborating` (the workspace's id, beside its `ManagingAccount`) | `create-workspace` | the person or their agent, on their own route (a name alone; the edge mints the id) | `WorkspaceCreatedV1` here, then `WorkspaceOnboardedV1` on the account |
 | | `invite-member`, `cancel-invitation` | any member, on the workspace's route | `MemberInvitedV1` (with `Role`, always `member` until the roles come; waits 14 days), `InvitationCancelledV1` |
+| | `send-invitation-email` | the platform (the invitation process manager) | `InvitationEmailedV1`, or `InvitationEmailRejectedV1` (the provider's status only) when the address is refused for good; a failure that decided nothing records nothing and pauses the provider for a minute. Mailgun, only with `MAILGUN_API_KEY`: without it nothing is sent or recorded, and the next alignment tries again |
 | | `accept-invitation`, `decline-invitation` | the account holding the invited email, on its own route | `MemberJoinedV1` (with `Role`), `InvitationDeclinedV1` |
 | | `remove-member`, `hand-over-workspace` | the owner, on the workspace's route | `MemberRemovedV1`, `WorkspaceHandedOverV1` |
 | | `leave-workspace` | a member, on the workspace's route; the owner only alone | `MemberLeftV1`, or `WorkspaceClosedV1` and `AccountClosedV1` for the last one out |

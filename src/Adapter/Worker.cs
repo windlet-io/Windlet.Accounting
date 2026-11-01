@@ -16,6 +16,22 @@ public class WorkerOptions
     public TimeSpan RegistrationTtl { get; set; } = TimeSpan.FromMinutes(15);
     public Func<string> MintUserCode { get; set; } = Domain.Services.UserCodes.Mint;
     public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+    /// <summary>The mail provider; null while the platform has no sending key, and an invitation's email then waits, unrecorded.</summary>
+    public Domain.Services.IEmailDelivery? Email { get; set; }
+    /// <summary>The site an email links to.</summary>
+    public string SiteUrl { get; set; } = "https://windlet.io";
+    /// <summary>When the provider may be tried again: the host keeps one across the messages, which each get a Worker of their own.</summary>
+    public MailPause MailPause { get; set; } = new();
+}
+
+/// <summary>
+/// Every accounting command waits behind a send in this one consumer: after a failure that decided nothing (slow, down, throttled,
+/// refused our key) the next ones are not tried for a while, so a burst cannot hold the queue for its timeouts.
+/// </summary>
+public sealed class MailPause
+{
+    public static readonly TimeSpan Length = TimeSpan.FromMinutes(1);
+    public DateTime Until { get; set; } = DateTime.MinValue;
 }
 
 public class Worker
@@ -113,6 +129,9 @@ public class Worker
                     break;
                 case CloseWorkspace closeWorkspace:
                     aggregate = Handle(closeWorkspace);
+                    break;
+                case SendInvitationEmail sendInvitationEmail:
+                    aggregate = Handle(sendInvitationEmail);
                     break;
                 case SetBillingIdentity setBillingIdentity:
                     aggregate = Handle(setBillingIdentity);
@@ -455,6 +474,43 @@ public class Worker
             return NoOp();
         }
         act(people, _options.UtcNow());
+        return people;
+    }
+
+    private IAggregate Handle(SendInvitationEmail command)
+    {
+        var people = TryGet<Domain.Aggregates.Collaborating>(command.Metadata["$correlationId"]);
+        if (people is null)
+        {
+            _logger.LogInformation("SendInvitationEmail for an unknown workspace — ignored");
+            return NoOp();
+        }
+        var now = _options.UtcNow();
+        var message = people.EmailFor(command, _options.SiteUrl, now);
+        if (message is null)
+        {
+            _logger.LogInformation("SendInvitationEmail: no email due for this invitation (answered, withdrawn, expired or already sent)");
+            return people;
+        }
+        if (_options.Email is null)
+        {
+            _logger.LogError("SendInvitationEmail: not sent, the platform has no mail settings (MAILGUN_*); it is tried again at the next alignment");
+            return people;
+        }
+        if (now < _options.MailPause.Until)
+        {
+            _logger.LogInformation("SendInvitationEmail: not tried, the mail provider failed less than {Pause} ago; it is tried again at the next alignment", MailPause.Length);
+            return people;
+        }
+        // At least once, not exactly once: the provider takes no idempotency key, so if this process stops (or the save fails)
+        // between the provider's acceptance and the event's append, nothing is recorded and the next alignment sends it again.
+        var result = _options.Email.Send(message);
+        people.RecordInvitationEmail(command, result, now);
+        if (result.Outcome == Domain.Services.EmailDeliveryOutcome.Transient)
+        {
+            _options.MailPause.Until = now + MailPause.Length;
+            _logger.LogError("SendInvitationEmail: the mail provider did not decide (HTTP {Status}); it is tried again at the next alignment", result.StatusCode);
+        }
         return people;
     }
 

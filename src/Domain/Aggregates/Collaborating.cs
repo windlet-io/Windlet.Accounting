@@ -23,12 +23,14 @@ public class Collaborating : AggregateBase
     private string _ownerId = string.Empty;
     private bool _closed;
     private readonly Dictionary<string, string> _members = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string Email, DateTime ExpiresAt)> _invitations = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Email, DateTime ExpiresAt, string? InvitedByEmail)> _invitations = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Every invitation id ever issued here, answered or not: a redelivered invite must never bring one back.</summary>
     private readonly HashSet<string> _issued = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>When each person now in it joined, and when its owner became one: a command stamped no later speaks of an earlier time, so it is a redelivery.</summary>
     private readonly Dictionary<string, DateTime> _joinedAt = new(StringComparer.Ordinal);
     private DateTime _ownerSince;
+    /// <summary>The invitations whose email went out or was refused for good: neither is sent again.</summary>
+    private readonly HashSet<string> _emailed = new(StringComparer.OrdinalIgnoreCase);
     private bool Exists => _id.Length > 0;
 
     public Collaborating()
@@ -42,6 +44,8 @@ public class Collaborating : AggregateBase
         RegisterTransition<MemberLeftV1>(Apply);
         RegisterTransition<WorkspaceClosedV1>(Apply);
         RegisterTransition<WorkspaceHandedOverV1>(Apply);
+        RegisterTransition<InvitationEmailedV1>(Apply);
+        RegisterTransition<InvitationEmailRejectedV1>(Apply);
     }
 
     public static Collaborating Create() => new();
@@ -58,7 +62,7 @@ public class Collaborating : AggregateBase
 
     private void Apply(MemberInvitedV1 evt)
     {
-        _invitations[evt.InvitationId] = (evt.Email, evt.ExpiresAt);
+        _invitations[evt.InvitationId] = (evt.Email, evt.ExpiresAt, evt.InvitedByEmail);
         _issued.Add(evt.InvitationId);
     }
 
@@ -74,6 +78,8 @@ public class Collaborating : AggregateBase
     private void Apply(MemberRemovedV1 evt) => _members.Remove(evt.MemberId);
     private void Apply(MemberLeftV1 evt) => _members.Remove(evt.MemberId);
     private void Apply(WorkspaceClosedV1 evt) => _closed = true;
+    private void Apply(InvitationEmailedV1 evt) => _emailed.Add(evt.InvitationId);
+    private void Apply(InvitationEmailRejectedV1 evt) => _emailed.Add(evt.InvitationId);
     private void Apply(WorkspaceHandedOverV1 evt)
     {
         _ownerId = evt.ToOwnerId;
@@ -216,5 +222,39 @@ public class Collaborating : AggregateBase
         if (!Exists || _closed) return;
         if (Workspaces.Person(cmd.ClosedBy) != _ownerId) return;
         RaiseEvent(new WorkspaceClosedV1(_ownerId, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// The email an invitation is due: still waiting, unexpired and not yet sent or refused; null otherwise. The Worker sends it, this
+    /// aggregate does no I/O, and hands what came of it to <see cref="RecordInvitationEmail"/>.
+    /// </summary>
+    public EmailMessage? EmailFor(SendInvitationEmail cmd, string siteUrl, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Due(cmd, utcNow, out var invitation)) return null;
+        return InvitationEmails.Compose(invitation.Email, _name, invitation.InvitedByEmail, invitation.ExpiresAt, siteUrl);
+    }
+
+    /// <summary>What came of the email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>
+    public void RecordInvitationEmail(SendInvitationEmail cmd, EmailDeliveryResult result, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(result, nameof(result));
+        if (!Due(cmd, utcNow, out _)) return;
+        var id = cmd.InvitationId.ToLowerInvariant();
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new InvitationEmailedV1(id, at, cmd.Metadata));
+        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new InvitationEmailRejectedV1(id, $"HTTP {result.StatusCode}", at, cmd.Metadata));
+    }
+
+    private bool Due(SendInvitationEmail cmd, DateTime utcNow, out (string Email, DateTime ExpiresAt, string? InvitedByEmail) invitation)
+    {
+        invitation = default;
+        if (!Exists || _closed || _emailed.Contains(cmd.InvitationId ?? string.Empty)) return false;
+        if (!_invitations.TryGetValue(cmd.InvitationId ?? string.Empty, out invitation)) return false;
+        // Judged NOW, by the handler's clock: the command's stamp is when the process manager sent it, and a command that waited
+        // in the queue (or was replayed) must not email an invitation that has expired since.
+        return utcNow < invitation.ExpiresAt;
     }
 }

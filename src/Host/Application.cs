@@ -27,10 +27,13 @@ public class Application : IHostedService
     private CancellationTokenSource? _connectionCts;
     /// <summary>Stops the host on a HostFault: the message stays queued for the restarted host.</summary>
     private readonly IHostApplicationLifetime? _lifetime;
+    private readonly Domain.Services.IEmailDelivery? _email;
+    private readonly MailPause _mailPause = new();
 
-    public Application(IConnectionFactory connectionFactory, Settings settings, ILogger<Application> logger, IHostApplicationLifetime? lifetime = null)
+    public Application(IConnectionFactory connectionFactory, Settings settings, ILogger<Application> logger, IHostApplicationLifetime? lifetime = null, Domain.Services.IEmailDelivery? email = null)
     {
         _lifetime = lifetime;
+        _email = email;
         _settings = settings;
         _connectionFactory = connectionFactory;
         _logger = logger;
@@ -106,7 +109,7 @@ public class Application : IHostedService
 
                     _domainRepository = new EventStoreDomainRepository(_settings.EventCategory, SharedKurrentDbClient.BuildClient(_settings));
                     _worker = new Worker(_domainRepository,
-                        new WorkerOptions { RegistrationTtl = TimeSpan.FromMinutes(Math.Max(1, _settings.RegistrationTtlMinutes)) },
+                        new WorkerOptions { RegistrationTtl = TimeSpan.FromMinutes(Math.Max(1, _settings.RegistrationTtlMinutes)), Email = _email, SiteUrl = _settings.PublicAppUrl, MailPause = _mailPause },
                         _logger, _schemas);
                     if (message != null)
                     {

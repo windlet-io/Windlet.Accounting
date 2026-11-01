@@ -25,6 +25,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Adapter\Adapter.csproj" />
 		<ProjectReference Include="..\Domain\Domain.csproj" />
+		<ProjectReference Include="..\Host\Host.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
