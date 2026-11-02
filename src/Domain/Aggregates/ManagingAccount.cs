@@ -27,6 +27,7 @@ public class ManagingAccount : AggregateBase
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Value, DateTime SetAt)> _settings = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (bool Held, DateTime At)> _modelKeys = new(StringComparer.Ordinal);
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 256;
     private const int SettingValueMaxLength = 256;
@@ -48,6 +49,8 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<ObjectDeletedV1>(Apply);
         RegisterTransition<OutputFailureRecordedV1>(evt => _failedOutputs.Add(evt.Order));
         RegisterTransition<TenantSettingSetV1>(evt => _settings[evt.Name] = (evt.Value, evt.SetAt));
+        RegisterTransition<ModelProviderKeySetV1>(evt => _modelKeys[evt.Provider] = (true, evt.SetAt));
+        RegisterTransition<ModelProviderKeyClearedV1>(evt => _modelKeys[evt.Provider] = (false, evt.ClearedAt));
     }
 
     public static ManagingAccount Create() => new();
@@ -217,6 +220,45 @@ public class ManagingAccount : AggregateBase
         if (_settings.TryGetValue(cmd.Name, out var held) && (at <= held.SetAt || string.Equals(held.Value, value, StringComparison.Ordinal)))
             return;
         RaiseEvent(new TenantSettingSetV1(cmd.Name, value, at, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// The person's own key for a model provider, recorded encrypted with its last four characters. A closed account takes none; a
+    /// provider or key the edge would have refused, or a command stamped at or before the last change of that provider's key,
+    /// appends nothing.
+    /// </summary>
+    public void SetModelProviderKey(SetModelProviderKey cmd, IEncryptionService encryption, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNull(encryption, nameof(encryption));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+
+        if (_identity == null || _isClosed)
+            return;
+        var provider = ModelProviders.ValidProvider(cmd.Provider);
+        var key = ModelProviders.ValidKey(cmd.ProviderKey);
+        if (provider is null || key is null)
+            return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (_modelKeys.TryGetValue(provider, out var held) && at <= held.At)
+            return;
+        RaiseEvent(new ModelProviderKeySetV1(provider, encryption.Encrypt(key), ModelProviders.HintOf(key), at, cmd.Metadata));
+    }
+
+    /// <summary>Drops the person's own key for a model provider: an account holding none, or a command stamped at or before its last change, appends nothing.</summary>
+    public void ClearModelProviderKey(ClearModelProviderKey cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+
+        if (_identity == null || ModelProviders.ValidProvider(cmd.Provider) is not { } provider)
+            return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (!_modelKeys.TryGetValue(provider, out var held) || !held.Held || at <= held.At)
+            return;
+        RaiseEvent(new ModelProviderKeyClearedV1(provider, at, cmd.Metadata));
     }
 
     public void SubmitFeedback(SubmitFeedback cmd)

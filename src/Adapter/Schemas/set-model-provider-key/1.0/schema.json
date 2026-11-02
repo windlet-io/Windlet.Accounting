@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SetModelProviderKey",
+  "description": "The account's own key for a model provider, sent by the account's person or its agent on its own lane. It is recorded encrypted, with its last four characters; a later key for the provider supersedes it. A key that is not one line of printable text changes nothing. Produces: ModelProviderKeySetV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account's id." },
+    "Provider": { "type": "string", "enum": ["openai"], "description": "The model provider." },
+    "ProviderKey": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 512, "description": "The key." }
+  },
+  "required": ["TenantId", "Provider", "ProviderKey"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant"
+}

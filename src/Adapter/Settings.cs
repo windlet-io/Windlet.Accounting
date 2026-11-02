@@ -37,6 +37,9 @@ public class Settings
     /// <summary>The payment provider's restricted key for what this component calls: refunds. Without it no refund is asked for (logged).</summary>
     [ConfigurationKeyName("PAYMENTS_API_KEY")]
     public string PaymentsApiKey { get; set; } = string.Empty;
+    /// <summary>Encrypts a person's model key (32 bytes, base64), the same value Windlet.Api reads it back with. Without it no such key is recorded (logged).</summary>
+    [ConfigurationKeyName("ENCRYPTION_KEY")]
+    public string EncryptionKey { get; set; } = string.Empty;
     /// <summary>The site an email links to.</summary>
     [ConfigurationKeyName("PUBLIC_APP_URL")]
     public string PublicAppUrl { get; set; } = "https://windlet.io";

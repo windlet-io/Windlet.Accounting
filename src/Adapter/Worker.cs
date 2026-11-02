@@ -20,6 +20,8 @@ public class WorkerOptions
     public Domain.Services.IEmailDelivery? Email { get; set; }
     /// <summary>The payment provider; null while the platform has no key for it, and a refund then waits for an administrator to ask again.</summary>
     public Domain.Services.IPaymentProvider? Payments { get; set; }
+    /// <summary>What encrypts a person's model key; null while the platform has no encryption key, and such a command then records nothing (logged).</summary>
+    public Domain.Services.IEncryptionService? Encryption { get; set; }
     /// <summary>The site an email links to.</summary>
     public string SiteUrl { get; set; } = "https://windlet.io";
     /// <summary>When the provider may be tried again: the host keeps one across the messages, which each get a Worker of their own.</summary>
@@ -213,6 +215,12 @@ public class Worker
                 case SetSetting setSetting:
                     aggregate = OnAccount(setSetting.Metadata["$correlationId"], nameof(SetSetting), a => a.SetSetting(setSetting, _options.UtcNow()));
                     break;
+                case SetModelProviderKey setKey:
+                    aggregate = Handle(setKey);
+                    break;
+                case ClearModelProviderKey clearKey:
+                    aggregate = OnAccount(clearKey.Metadata["$correlationId"], nameof(ClearModelProviderKey), a => a.ClearModelProviderKey(clearKey, _options.UtcNow()));
+                    break;
             }
 
             if (aggregate == null)
@@ -328,6 +336,16 @@ public class Worker
         var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
         aggregate.PostSupportReply(command);
         return aggregate;
+    }
+
+    private IAggregate? Handle(SetModelProviderKey command)
+    {
+        if (_options.Encryption is not { } encryption)
+        {
+            _logger.LogWarning("{Command}: no ENCRYPTION_KEY on this host, so the key was not recorded", nameof(SetModelProviderKey));
+            return NoOp();
+        }
+        return OnAccount(command.Metadata["$correlationId"], nameof(SetModelProviderKey), a => a.SetModelProviderKey(command, encryption, _options.UtcNow()));
     }
 
     private IAggregate? OnAccount(string accountId, string command, Action<Domain.Aggregates.ManagingAccount> decide)

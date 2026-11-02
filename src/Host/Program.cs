@@ -61,6 +61,9 @@ namespace Host
                             throw new InvalidOperationException("PAYMENTS_API_KEY: a development host takes a test-mode key alone.");
                         services.AddSingleton<Domain.Services.IPaymentProvider>(sp => new StripePaymentProvider(new Stripe.StripeClient(settings.PaymentsApiKey), sp.GetRequiredService<ILogger<StripePaymentProvider>>()));
                     }
+                    // What encrypts a person's model key: only with its key; without it such a key is logged as not recorded.
+                    if (!string.IsNullOrWhiteSpace(settings.EncryptionKey))
+                        services.AddSingleton<Domain.Services.IEncryptionService>(new AesGcmEncryption(settings.EncryptionKey));
                     services.AddSingleton<Application>();
                     var factory = new ConnectionFactory() { Uri = new Uri(settings.BUS_LINK) };
                     services.AddSingleton<IConnectionFactory>(factory);

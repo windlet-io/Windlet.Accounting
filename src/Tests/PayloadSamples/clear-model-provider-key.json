@@ -1,0 +1,14 @@
+{
+  "id": "e6000000-0000-4000-8000-000000000062",
+  "time": "2025-05-01T12:00:00.000Z",
+  "type": "ClearModelProviderKey",
+  "source": "accounting",
+  "dataSchema": "clear-model-provider-key/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "SenderId": "CORR-PORT-001",
+    "SenderKind": "person",
+    "Provider": "openai"
+  }
+}

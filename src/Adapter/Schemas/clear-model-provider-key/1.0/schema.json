@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClearModelProviderKey",
+  "description": "Drops the account's own key for a model provider, sent by the account's person or its agent on its own lane. An account holding none changes nothing. Produces: ModelProviderKeyClearedV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account's id." },
+    "Provider": { "type": "string", "enum": ["openai"], "description": "The model provider." }
+  },
+  "required": ["TenantId", "Provider"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant"
+}

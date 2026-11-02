@@ -1,0 +1,15 @@
+{
+  "id": "e6000000-0000-4000-8000-000000000061",
+  "time": "2025-05-01T11:00:00.000Z",
+  "type": "SetModelProviderKey",
+  "source": "accounting",
+  "dataSchema": "set-model-provider-key/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "SenderId": "CORR-PORT-001",
+    "SenderKind": "person",
+    "Provider": "openai",
+    "ProviderKey": "test-not-a-real-key-1234"
+  }
+}
