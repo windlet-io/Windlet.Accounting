@@ -8,7 +8,7 @@ namespace Domain.Events;
 public class BillingIdentitySetV1 : Evento.Event
 {
     public BillingIdentitySetV1(string legalName, string? registrationNumber, IReadOnlyList<string> addressLines, string country,
-        string billingEmail, DateTime setAt, IDictionary<string, string> metadata)
+        string billingEmail, DateTime setAt, IDictionary<string, string> metadata, string? postalCode = null, string? state = null)
     {
         LegalName = legalName;
         RegistrationNumber = registrationNumber;
@@ -17,6 +17,8 @@ public class BillingIdentitySetV1 : Evento.Event
         BillingEmail = billingEmail;
         SetAt = setAt;
         Metadata = metadata;
+        PostalCode = postalCode;
+        State = state;
     }
 
     public string LegalName { get; }
@@ -24,6 +26,8 @@ public class BillingIdentitySetV1 : Evento.Event
     public IReadOnlyList<string> AddressLines { get; }
     public string Country { get; }
     public string BillingEmail { get; }
+    public string? PostalCode { get; }
+    public string? State { get; }
     public DateTime SetAt { get; }
     public IDictionary<string, string> Metadata { get; }
 }

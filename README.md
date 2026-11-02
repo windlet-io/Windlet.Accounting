@@ -82,7 +82,7 @@ its value as text and when; who set it is the command's sender, in the metadata.
 catalogue, which refuses in words; here a value the setting already holds, or a command stamped at or before that
 setting's last change, appends nothing.
 
-**The billing identity** (legal name, registration or VAT number, address lines, country, billing email) is what an
+**The billing identity** (legal name, registration or VAT number, address lines, country, postal code, state, billing email) is what an
 invoice names: either kind of account may set one and changes it whole; a workspace is created without one.
 **Keys**: an account holds at most one agent key, minted on the account page or claimed by an approved agent, replaced by
 the next; a workspace takes none (its shared key is spec#200 slice 6). **Closing** is for good, for either kind: the key goes

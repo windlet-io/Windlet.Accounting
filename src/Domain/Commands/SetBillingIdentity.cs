@@ -14,5 +14,7 @@ public class SetBillingIdentity : Command
     public List<string> AddressLines { get; set; } = [];
     public string Country { get; set; } = string.Empty;
     public string BillingEmail { get; set; } = string.Empty;
+    public string? PostalCode { get; set; }
+    public string? State { get; set; }
     public IDictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>();
 }

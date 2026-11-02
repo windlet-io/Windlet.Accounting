@@ -14,14 +14,19 @@ public sealed class BillingIdentity
     public const int RegistrationNumberMaxLength = 64;
     public const int AddressLineMaxLength = 120;
     public const int AddressLinesMax = 5;
+    public const int PostalCodeMaxLength = 16;
+    public const int StateMaxLength = 64;
 
-    public BillingIdentity(string legalName, string? registrationNumber, IReadOnlyList<string> addressLines, string country, string billingEmail)
+    public BillingIdentity(string legalName, string? registrationNumber, IReadOnlyList<string> addressLines, string country, string billingEmail,
+        string? postalCode = null, string? state = null)
     {
         LegalName = legalName;
         RegistrationNumber = registrationNumber;
         AddressLines = addressLines;
         Country = country;
         BillingEmail = billingEmail;
+        PostalCode = postalCode;
+        State = state;
     }
 
     public string LegalName { get; }
@@ -33,23 +38,23 @@ public sealed class BillingIdentity
     public string Country { get; }
     /// <summary>Lower case: the address the invoice is sent to.</summary>
     public string BillingEmail { get; }
+    public string? PostalCode { get; }
+    public string? State { get; }
 
     /// <summary>
     /// Sanitises every field the way the platform treats written text and answers the identity, or null when a field is
     /// missing or unusable: no legal name, no address line or too many, a line that is not usable, a country that is not two
-    /// letters, an email that is not one. A registration number left empty is none; one given but unusable is a refusal.
+    /// letters, an email that is not one. A registration number, postal code or state left empty is none; one given but unusable is a refusal.
     /// </summary>
-    public static BillingIdentity? Normalise(string? legalName, string? registrationNumber, IEnumerable<string?>? addressLines, string? country, string? billingEmail)
+    public static BillingIdentity? Normalise(string? legalName, string? registrationNumber, IEnumerable<string?>? addressLines, string? country, string? billingEmail,
+        string? postalCode = null, string? state = null)
     {
         var name = InputText.Sanitise(legalName, LegalNameMaxLength);
         if (name is null) return null;
 
-        string? number = null;
-        if (!string.IsNullOrWhiteSpace(registrationNumber))
-        {
-            number = InputText.Sanitise(registrationNumber, RegistrationNumberMaxLength);
-            if (number is null) return null;
-        }
+        if (!Optional(registrationNumber, RegistrationNumberMaxLength, out var number)) return null;
+        if (!Optional(postalCode, PostalCodeMaxLength, out var postal)) return null;
+        if (!Optional(state, StateMaxLength, out var region)) return null;
 
         var lines = new List<string>();
         foreach (var raw in addressLines ?? [])
@@ -66,7 +71,15 @@ public sealed class BillingIdentity
         var email = Emails.Normalise(billingEmail);
         if (email is null) return null;
 
-        return new BillingIdentity(name, number, lines, code, email);
+        return new BillingIdentity(name, number, lines, code, email, postal, region);
+    }
+
+    private static bool Optional(string? given, int maxLength, out string? text)
+    {
+        text = null;
+        if (string.IsNullOrWhiteSpace(given)) return true;
+        text = InputText.Sanitise(given, maxLength);
+        return text is not null;
     }
 
     /// <summary>The same decisions again: setting them a second time changes nothing and raises nothing.</summary>
@@ -76,5 +89,7 @@ public sealed class BillingIdentity
         && string.Equals(RegistrationNumber, other.RegistrationNumber, StringComparison.Ordinal)
         && AddressLines.SequenceEqual(other.AddressLines, StringComparer.Ordinal)
         && string.Equals(Country, other.Country, StringComparison.Ordinal)
-        && string.Equals(BillingEmail, other.BillingEmail, StringComparison.Ordinal);
+        && string.Equals(BillingEmail, other.BillingEmail, StringComparison.Ordinal)
+        && string.Equals(PostalCode, other.PostalCode, StringComparison.Ordinal)
+        && string.Equals(State, other.State, StringComparison.Ordinal);
 }

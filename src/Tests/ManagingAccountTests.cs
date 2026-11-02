@@ -272,6 +272,7 @@ public class ManagingAccountTests
             Assert.That(evt.AddressLines, Is.EqualTo(new[] { "12 St James's Square", "London", "SW1Y 4JH" }));
             Assert.That(evt.Country, Is.EqualTo("GB"));
             Assert.That(evt.BillingEmail, Is.EqualTo("ada@example.com"));
+            Assert.That((evt.PostalCode, evt.State), Is.EqualTo(((string?)null, (string?)null)), "left out, none");
             Assert.That(evt.SetAt, Is.EqualTo(OnboardedAt.AddHours(2)), "the envelope's time, as every account change");
             Assert.That(evt.Metadata["$correlationId"], Is.EqualTo(TenantId));
             Assert.That(evt.Metadata["tenant-id"], Is.EqualTo(TenantId));
@@ -321,6 +322,37 @@ public class ManagingAccountTests
         SetBilling(edits: new Dictionary<string, dynamic?> { ["BillingEmail"] = "ada" });
         SetBilling(edits: new Dictionary<string, dynamic?> { ["LegalName"] = new string('a', 201) });
         Assert.That(Of<BillingIdentitySetV1>(), Is.Empty);
+    }
+
+    [Test]
+    public void Given_An_Account_When_SetBillingIdentity_With_A_Postal_Code_And_State_Then_Both_Are_Carried_And_Changing_One_Is_A_New_Identity()
+    {
+        Onboard();
+        var us = new Dictionary<string, dynamic?> { ["AddressLines"] = new List<string> { "1 Market Street", "San Francisco" }, ["Country"] = "us", ["PostalCode"] = " 94105 ", ["State"] = "CA" };
+        SetBilling(edits: us);
+        SetBilling(at: OnboardedAt.AddHours(3), edits: us);
+        SetBilling(at: OnboardedAt.AddHours(4), edits: new Dictionary<string, dynamic?>(us) { ["PostalCode"] = "94103" });
+
+        var set = Of<BillingIdentitySetV1>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(set.Select(e => (e.Country, e.PostalCode, e.State)), Is.EqualTo(new[] { ("US", "94105", "CA"), ("US", "94103", "CA") }),
+                "trimmed as every text; the same again raises nothing, another postal code alone does");
+            Assert.That(set[0].AddressLines, Is.EqualTo(new[] { "1 Market Street", "San Francisco" }));
+        });
+    }
+
+    [Test]
+    public void Given_An_Account_When_SetBillingIdentity_With_A_Postal_Code_Or_State_It_Could_Not_Carry_Then_Nothing()
+    {
+        _sut = Bare();
+        Onboard();
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["PostalCode"] = new string('9', 17) });
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["State"] = new string('C', 65) });
+        Assert.That(Of<BillingIdentitySetV1>(), Is.Empty);
+
+        SetBilling(edits: new Dictionary<string, dynamic?> { ["PostalCode"] = "  ", ["State"] = "" });
+        Assert.That(Of<BillingIdentitySetV1>().Single().PostalCode, Is.Null, "left empty is none, as a registration number");
     }
 
     [Test]

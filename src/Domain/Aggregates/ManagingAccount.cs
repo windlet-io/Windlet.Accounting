@@ -71,7 +71,7 @@ public class ManagingAccount : AggregateBase
         _identity = new AccountIdentity(evt.Metadata["$correlationId"], AccountKind.Workspace, null, evt.CreatedAt);
 
     private void Apply(BillingIdentitySetV1 evt) =>
-        _identity?.SetBillingIdentity(new BillingIdentity(evt.LegalName, evt.RegistrationNumber, evt.AddressLines, evt.Country, evt.BillingEmail), evt.SetAt);
+        _identity?.SetBillingIdentity(new BillingIdentity(evt.LegalName, evt.RegistrationNumber, evt.AddressLines, evt.Country, evt.BillingEmail, evt.PostalCode, evt.State), evt.SetAt);
 
     private void Apply(ApiKeyGeneratedV1 evt)
     {
@@ -211,7 +211,7 @@ public class ManagingAccount : AggregateBase
 
         if (_identity == null || _isClosed)
             return;
-        if (BillingIdentity.Normalise(cmd.LegalName, cmd.RegistrationNumber, cmd.AddressLines, cmd.Country, cmd.BillingEmail) is not { } billing)
+        if (BillingIdentity.Normalise(cmd.LegalName, cmd.RegistrationNumber, cmd.AddressLines, cmd.Country, cmd.BillingEmail, cmd.PostalCode, cmd.State) is not { } billing)
             return;
         if (billing.Same(_identity.BillingIdentity))
             return;
@@ -219,7 +219,7 @@ public class ManagingAccount : AggregateBase
             return;
 
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
-        RaiseEvent(new BillingIdentitySetV1(billing.LegalName, billing.RegistrationNumber, billing.AddressLines, billing.Country, billing.BillingEmail, at, cmd.Metadata));
+        RaiseEvent(new BillingIdentitySetV1(billing.LegalName, billing.RegistrationNumber, billing.AddressLines, billing.Country, billing.BillingEmail, at, cmd.Metadata, billing.PostalCode, billing.State));
     }
 
     /// <summary>
