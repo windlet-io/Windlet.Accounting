@@ -23,8 +23,8 @@ public class SubmitSupportReplyMapper
         var cmd = JsonSerializer.Deserialize<SubmitSupportReply>(request.Data.ToString()!)
                   ?? throw new ArgumentException($"'{nameof(SubmitSupportReplyMapper)}' could not deserialize the payload");
 
-        // The stream is the INDIVIDUAL being answered, exactly as PostSupportReply does: their message and the answer share it.
-        // The administrator's identity travels in AuthorId/AuthorEmail, never in the stream key.
+        // The stream is the INDIVIDUAL being answered: their message and the answer share it.
+        // The administrator's identity travels in the metadata's sender, never in the stream key.
         cmd.Metadata = new Dictionary<string, string>
         {
             {"$correlationId", cmd.TenantId},

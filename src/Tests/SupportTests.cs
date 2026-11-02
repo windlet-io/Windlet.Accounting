@@ -123,6 +123,15 @@ public class SupportTests
     }
 
     [Test]
+    public void Past_the_limits_its_schema_states_a_message_is_refused_naming_the_field()
+    {
+        Onboard();
+        var refused = Assert.Throws<ArgumentException>(() => Write(values: new() { ["Trail"] = Enumerable.Repeat("step", 21).ToList() }));
+        Assert.That(refused!.Message, Does.Contain("Trail"));
+        Assert.That(Of<FeedbackSubmittedV2>(), Is.Empty);
+    }
+
+    [Test]
     public void Past_twenty_unanswered_nothing_is_recorded_and_an_answer_opens_the_thread_again()
     {
         Onboard();

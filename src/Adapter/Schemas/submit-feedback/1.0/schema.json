@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SubmitFeedback",
-  "description": "Tell the people who run Windlet something: a problem, a confusion, a request. It lands on the person's own account's support thread, sent by their session or by their agent on their word. Attach what you can see of the moment, so the answer does not start with twenty questions. The words are the point: an unusable context entry is dropped, never the message. Produces: FeedbackSubmittedV2.",
+  "description": "Tell the people who run Windlet something: a problem, a confusion, a request. It lands on the person's own account's support thread, sent by their session or by their agent on their word. Attach what you can see of the moment, so the answer does not start with twenty questions. The words are the point: past the limits this schema states it is refused naming the field; within them, a context entry the description below says is not kept is dropped, never the message. Produces: FeedbackSubmittedV2.",
   "type": "object",
   "properties": {
     "FeedbackId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "A UUID you mint for this message; re-sending the same id records nothing twice." },
