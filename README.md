@@ -109,7 +109,8 @@ The host needs a KurrentDB and a RabbitMQ; `appsettings.Development.json` points
 `REGISTRATION_TTL_MINUTES`, the store's certificate when it has one, and for an invitation's email `MAILGUN_BASE_URL`,
 `MAILGUN_DOMAIN`, `MAILGUN_FROM`, `PUBLIC_APP_URL` and the secret `MAILGUN_API_KEY`: without the key nothing is sent and nothing is
 recorded; for a refund the secret `PAYMENTS_API_KEY`, a restricted key that writes and lists refunds and reads Checkout Sessions, which a development host takes in
-test mode alone). No secret is ever committed.
+test mode alone; for a person's own model key the secret `ENCRYPTION_KEY`, the same as Windlet.Api's `Console:EncryptionKey`: without it a key set is logged and
+not recorded). No secret is ever committed.
 
 ```bash
 dotnet run --project Host          # consumes sbq-windlet-accounting

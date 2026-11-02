@@ -108,13 +108,24 @@ public class ModelProviderKeyTests
         Assert.That(Events.OfType<ModelProviderKeyClearedV1>(), Is.Empty);
     }
 
-    [TestCase("two words")]
-    [TestCase("line\nbreak")]
+    [TestCase("two words that are long enough")]
+    [TestCase("line\nbreak that is long enough")]
     public void What_is_not_one_line_of_printable_text_is_no_key(string key)
     {
         Onboard();
         Set(key);
 
+        Assert.That(Events.OfType<ModelProviderKeySetV1>(), Is.Empty);
+    }
+
+    [TestCase("abcd")]
+    [TestCase("nineteen-characters")]
+    public void A_key_too_short_to_hide_behind_its_last_four_is_refused_and_recorded_nowhere(string key)
+    {
+        Onboard();
+
+        Assert.That(ModelProviders.ValidKey(key), Is.Null);
+        Assert.That(() => Set(key), Throws.Exception);
         Assert.That(Events.OfType<ModelProviderKeySetV1>(), Is.Empty);
     }
 

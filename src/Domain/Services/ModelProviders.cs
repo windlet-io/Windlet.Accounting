@@ -7,6 +7,8 @@ namespace Domain.Services;
 public static class ModelProviders
 {
     public const string OpenAi = "openai";
+    /// <summary>No provider's key is shorter, and a shorter one would show too much of itself in its last four characters.</summary>
+    public const int KeyMinLength = 20;
     public const int KeyMaxLength = 512;
     /// <summary>What the account page shows of a key: its last four characters, never more.</summary>
     public const int HintLength = 4;
@@ -15,7 +17,7 @@ public static class ModelProviders
 
     /// <summary>A key is one line of printable text; anything else is no key.</summary>
     public static string? ValidKey(string? key) =>
-        key is { Length: > 0 and <= KeyMaxLength } && InputText.Sanitise(key, KeyMaxLength) == key && !key.Any(char.IsWhiteSpace) ? key : null;
+        key is { Length: >= KeyMinLength and <= KeyMaxLength } && InputText.Sanitise(key, KeyMaxLength) == key && !key.Any(char.IsWhiteSpace) ? key : null;
 
-    public static string HintOf(string key) => key.Length <= HintLength ? key : key[^HintLength..];
+    public static string HintOf(string key) => key[^HintLength..];
 }
