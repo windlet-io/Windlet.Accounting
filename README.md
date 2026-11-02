@@ -36,8 +36,9 @@ KurrentDB
 | | `set-billing-identity` | the person or their agent; on a workspace, its owner | `BillingIdentitySetV1` |
 | | `generate-api-key` | the person, signed in (a person's account only) | `ApiKeyGeneratedV1` |
 | | `revoke-api-key` | the person, signed in, or the agent holding the key | `ApiKeyRevokedV1` |
-| | `submit-feedback` | the account | `FeedbackSubmittedV1` |
-| | `post-support-reply`, `submit-support-reply` | the platform; an administrator | `SupportReplyPostedV1`, `SupportReplyPostedV2` |
+| | `submit-feedback` (a person's account only; a repeated id, a closed account or more than 20 messages unanswered record nothing, and the edge refuses the last in words) | the person, signed in, or the account's agent | `FeedbackSubmittedV2`, with the path, the context and the trail, each entry that cannot be used dropped; `FeedbackSubmittedV1` is history |
+| | `submit-support-reply` | an administrator, who is the command's sender | `SupportReplyPostedV3`; `SupportReplyPostedV1` and `V2` are history |
+| | `send-support-reply-email` | the platform (the support email process manager) | `SupportReplyEmailedV1`, or `SupportReplyEmailRejectedV1` (the provider's status only, or "no address") when it cannot go for good; a failure that decided nothing records nothing and pauses the provider for a minute. As for an invitation's, without `MAILGUN_API_KEY` nothing is sent or recorded |
 | | `close-account` | the person, signed in (a person's account only) | `AccountClosedV1` |
 | | `set-setting` (one of the account's own settings, each its own timeline; the API's catalogue says which and what values) | the person, signed in, or the account's agent | `TenantSettingSetV1`, only when the value changes |
 | | `set-model-provider-key`, `clear-model-provider-key` (the person's own key for the Console, encrypted with `ENCRYPTION_KEY`; only its last four characters beside it) | the person, signed in, or the account's agent | `ModelProviderKeySetV1`, `ModelProviderKeyClearedV1`; without `ENCRYPTION_KEY` nothing is recorded (logged) |

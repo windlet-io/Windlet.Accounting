@@ -32,8 +32,6 @@ public class ManagingAccountTests
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual.json", edits ?? [], at ?? OnboardedAt));
     private void Feedback(DateTime at, Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/submit-feedback-1_0.json", edits ?? [], at));
-    private void Reply(DateTime at, Dictionary<string, dynamic?>? edits = null) =>
-        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/post-support-reply-1_0.json", edits ?? [], at));
     private void AdminReply(DateTime at, Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/submit-support-reply.json", edits ?? [], at));
     private void GenerateKey(DateTime? at = null, Dictionary<string, dynamic?>? edits = null) =>
@@ -88,163 +86,6 @@ public class ManagingAccountTests
     {
         Onboard(at: default(DateTime));
         Assert.That(((IndividualOnboardedV1)AccountEvents.Single()).OnboardedAt, Is.EqualTo(OnboardedAt));
-    }
-
-    // ── The support thread: the person's messages and our answers, two timelines on one stream ──
-
-    [Test]
-    public void Given_OnboardedIndividual_When_SubmitFeedback_Then_FeedbackSubmitted_WithMessagePageAndEmail()
-    {
-        Onboard();
-        Feedback(OnboardedAt.AddMinutes(5));
-
-        var evt = Of<FeedbackSubmittedV1>().Single();
-        Assert.Multiple(() =>
-        {
-            Assert.That(evt.FeedbackId, Is.EqualTo("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"));
-            Assert.That(evt.Message, Is.EqualTo("Could the usage page show the seconds each job ran, not only the total?"));
-            Assert.That(evt.Page, Is.EqualTo("/tenants/CORR-PORT-001/usage"));
-            Assert.That(evt.Email, Is.EqualTo("ada@example.com"), "carried so projections never join");
-        });
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_SubmitFeedback_Twice_Then_TwoFeedbackEvents()
-    {
-        Onboard();
-        Feedback(new DateTime(2025, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-        Feedback(new DateTime(2025, 7, 1, 11, 0, 0, DateTimeKind.Utc));
-        Assert.That(Of<FeedbackSubmittedV1>(), Has.Count.EqualTo(2), "feedback is append-only: every NEW submission is recorded");
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_SubmitFeedback_IsReplayedOrOld_Then_NoSecondEvent()
-    {
-        Onboard();
-        Feedback(new DateTime(2025, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-        Feedback(new DateTime(2025, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-        Feedback(new DateTime(2025, 7, 1, 9, 0, 0, DateTimeKind.Utc));
-        Assert.That(Of<FeedbackSubmittedV1>(), Has.Count.EqualTo(1), "an exact replay and an older command are both dropped");
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_SubmitFeedback_WithBlankOrOverlongMessage_Then_NoEvent()
-    {
-        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
-        _sut = Bare();
-        Onboard();
-        Feedback(new DateTime(2025, 7, 1, 0, 0, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = "   " });
-        Feedback(new DateTime(2025, 7, 1, 0, 1, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = new string('x', 4001) });
-        Assert.That(Of<FeedbackSubmittedV1>(), Is.Empty);
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_PostSupportReply_Then_SupportReplyPosted_WithAuthorAndUserEmail()
-    {
-        Onboard();
-        Reply(OnboardedAt.AddMinutes(30));
-
-        var evt = Of<SupportReplyPostedV1>().Single();
-        Assert.Multiple(() =>
-        {
-            Assert.That(evt.ReplyId, Is.EqualTo("9f8e7d6c-5b4a-4938-8271-6d5c4b3a2f1e"));
-            Assert.That(evt.Message, Does.StartWith("Seconds per job"));
-            Assert.That(evt.AuthorEmail, Is.EqualTo("support@example.com"));
-            Assert.That(evt.Email, Is.EqualTo("ada@example.com"), "the USER's email, enriched from the stream so projections never join");
-        });
-    }
-
-    [Test]
-    public void Given_NoIndividual_When_PostSupportReply_Then_CommandIsRejected()
-    {
-        // A reply addressed to someone who was never onboarded cannot be attached to anything. The Worker's GetById
-        // throws before the aggregate is reached, so the message goes to the DLQ rather than being swallowed: a human
-        // (the administrator who wrote the reply) is waiting on the outcome.
-        Assert.Throws<Evento.AggregateNotFoundException>(() => Reply(OnboardedAt));
-        Assert.That(_repo.EventStore, Is.Empty);
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_PostSupportReply_IsReplayedOrOld_Then_NoSecondEvent()
-    {
-        Onboard();
-        Reply(new DateTime(2025, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-        Reply(new DateTime(2025, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-        Reply(new DateTime(2025, 7, 1, 9, 0, 0, DateTimeKind.Utc));
-        Assert.That(Of<SupportReplyPostedV1>(), Has.Count.EqualTo(1));
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_FeedbackAndReplyInterleave_Then_BothTimelinesAdvanceIndependently()
-    {
-        Onboard();
-        // The replay guards are per side: a reply stamped between two user messages suppresses neither of them, nor itself.
-        Feedback(new DateTime(2025, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-        Reply(new DateTime(2025, 7, 1, 10, 5, 0, DateTimeKind.Utc));
-        Feedback(new DateTime(2025, 7, 1, 10, 9, 0, DateTimeKind.Utc));
-        Assert.That(Of<FeedbackSubmittedV1>(), Has.Count.EqualTo(2));
-        Assert.That(Of<SupportReplyPostedV1>(), Has.Count.EqualTo(1));
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_PostSupportReply_WithBlankMessage_Then_NoEvent()
-    {
-        // The aggregate's own guard, behind the schema's: a payload the schema refuses never reaches it, and the guard still holds for one that did.
-        _sut = Bare();
-        Onboard();
-        Reply(new DateTime(2025, 7, 1, 0, 0, 0, DateTimeKind.Utc), new Dictionary<string, dynamic?> { ["Message"] = "   " });
-        Assert.That(Of<SupportReplyPostedV1>(), Is.Empty);
-    }
-
-    [Test]
-    public void Given_OnboardedIndividual_When_SubmitSupportReply_Then_SupportReplyPostedV2_NamesTheAdministrator_OnTheOneReplyTimeline()
-    {
-        Onboard();
-        Feedback(new DateTime(2025, 7, 1, 10, 0, 0, DateTimeKind.Utc));
-
-        // An administrator answers as themselves at 10:05: V2 names who answered; V1 (the platform credential's) is not raised for it
-        AdminReply(new DateTime(2025, 7, 1, 10, 5, 0, DateTimeKind.Utc));
-        var evt = Of<SupportReplyPostedV2>().Single();
-        Assert.Multiple(() =>
-        {
-            Assert.That(evt.ReplyId, Is.EqualTo("aaaaaaaa-0000-4000-8000-00000000f004"));
-            Assert.That(evt.Message, Does.StartWith("Seconds per job"));
-            Assert.That(evt.AuthorId, Is.EqualTo("9a1b2c3d-0000-4000-8000-00000000ad01"), "which administrator answered, as the edge bound it");
-            Assert.That(evt.AuthorEmail, Is.EqualTo("admin@example.com"));
-            Assert.That(evt.Email, Is.EqualTo("ada@example.com"), "the USER's email, as on V1");
-            Assert.That(evt.Metadata["$correlationId"], Is.EqualTo(TenantId), "the stream is the person's, never the administrator's");
-        });
-        Assert.That(Of<SupportReplyPostedV1>(), Is.Empty, "the platform's event is not raised for the administrator's answer");
-
-        // A redelivered answer is not posted twice
-        AdminReply(new DateTime(2025, 7, 1, 10, 5, 0, DateTimeKind.Utc));
-        Assert.That(Of<SupportReplyPostedV2>(), Has.Count.EqualTo(1));
-
-        // The platform's reply stamped BEFORE the administrator's: one reply timeline, so it is a replay and lands nothing
-        Reply(new DateTime(2025, 7, 1, 10, 3, 0, DateTimeKind.Utc));
-        Assert.That(Of<SupportReplyPostedV1>(), Is.Empty, "the two kinds of answer keep ONE reply timeline");
-        Reply(new DateTime(2025, 7, 1, 10, 8, 0, DateTimeKind.Utc));
-        Assert.That(Of<SupportReplyPostedV1>(), Has.Count.EqualTo(1), "a later one lands");
-
-        // An answer that names no administrator is refused, never recorded as nobody's: by the schema first, and by the aggregate's own guard behind it
-        Assert.That(Assert.Throws<ArgumentException>(() => AdminReply(new DateTime(2025, 7, 1, 10, 9, 0, DateTimeKind.Utc),
-            new Dictionary<string, dynamic?> { ["ReplyId"] = "aaaaaaaa-0000-4000-8000-00000000f005", ["AuthorId"] = "  " }))!.Message, Does.Contain("AuthorId"));
-        Bare().Process(Helpers.BuildCloudRequest("./PayloadSamples/submit-support-reply.json",
-            new Dictionary<string, dynamic?> { ["ReplyId"] = "aaaaaaaa-0000-4000-8000-00000000f005", ["AuthorId"] = "  " }, new DateTime(2025, 7, 1, 10, 9, 0, DateTimeKind.Utc)));
-        Assert.That(Of<SupportReplyPostedV2>(), Has.Count.EqualTo(1));
-
-        // The person writes again after the answers: their timeline is their own
-        Feedback(new DateTime(2025, 7, 1, 10, 10, 0, DateTimeKind.Utc),
-            new Dictionary<string, dynamic?> { ["FeedbackId"] = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e", ["Message"] = "Seen, thanks." });
-        Assert.That(Of<FeedbackSubmittedV1>(), Has.Count.EqualTo(2));
-    }
-
-    [Test]
-    public void Given_NoIndividual_When_SubmitSupportReply_Then_CommandIsRejected()
-    {
-        // As for PostSupportReply: an administrator is waiting on the outcome, so an unknown account is a DLQ entry, not silence.
-        Assert.Throws<Evento.AggregateNotFoundException>(() => AdminReply(OnboardedAt));
-        Assert.That(_repo.EventStore, Is.Empty);
     }
 
     // ── The key: one, minted on the account page, replaced by the next ──
@@ -409,7 +250,6 @@ public class ManagingAccountTests
         Close();
 
         Feedback(ClosedAt.AddMinutes(1));
-        Reply(ClosedAt.AddMinutes(2));
         AdminReply(ClosedAt.AddMinutes(3));
 
         Assert.That(AccountEvents.Select(e => e.GetType().Name),

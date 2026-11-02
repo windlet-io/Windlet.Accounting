@@ -6,10 +6,10 @@
   "dataSchema": "submit-support-reply/1.0",
   "dataContentType": "application/json",
   "data": {
+    "SenderId": "9a1b2c3d-0000-4000-8000-00000000ad01",
+    "SenderKind": "admin",
     "ReplyId": "aaaaaaaa-0000-4000-8000-00000000f004",
     "TenantId": "CORR-PORT-001",
-    "Message": "Seconds per job on the usage page is on the way. Thanks for asking.",
-    "AuthorId": "9a1b2c3d-0000-4000-8000-00000000ad01",
-    "AuthorEmail": "admin@example.com"
+    "Message": "Seconds per job on the usage page is on the way. Thanks for asking."
   }
 }

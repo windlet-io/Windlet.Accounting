@@ -6,9 +6,13 @@
   "dataSchema": "submit-feedback/1.0",
   "dataContentType": "application/json",
   "data": {
+    "SenderId": "CORR-PORT-001",
+    "SenderKind": "person",
     "FeedbackId": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
     "TenantId": "CORR-PORT-001",
     "Message": "Could the usage page show the seconds each job ran, not only the total?",
-    "Page": "/tenants/CORR-PORT-001/usage"
+    "Page": "/accounts/CORR-PORT-001/usage",
+    "Context": { "pageTitle": "Usage", "appVersion": "1.4.0", "live": "open" },
+    "Trail": ["10:47:12 open usage", "10:48:01 open job 12"]
   }
 }

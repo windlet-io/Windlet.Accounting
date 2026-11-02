@@ -1,22 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SubmitSupportReply",
-  "description": "Answer a person on their support thread as the administrator you are: on the admin lane, with the administrator's own session or their agent's admin key. AuthorId and AuthorEmail are the administrator, set by the edge from the credential; the payload never chooses them. The reply lands on that account's thread beside their own message; the person sees it as Windlet's answer, the record keeps who wrote it. Produces: SupportReplyPostedV2.",
+  "description": "Answer a person on their support thread as the administrator you are: on the admin lane, with the administrator's own session or their agent's admin key. The reply lands on that account's thread beside their own message; the person reads it as Windlet's answer and is told by email, and the record keeps who wrote it as the command's sender. Produces: SupportReplyPostedV3.",
   "type": "object",
   "properties": {
-    "ReplyId": { "type": "string", "pattern": "\\S", "minLength": 8, "maxLength": 64, "description": "An id minted for this reply (a UUID); re-sending the same id posts nothing twice." },
+    "ReplyId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "A UUID you mint for this reply; re-sending the same id posts nothing twice." },
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account being answered." },
-    "Message": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 4000, "description": "The answer, as the person will read it." },
-    "AuthorId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The answering administrator: the edge binds it to the credential." },
-    "AuthorEmail": { "type": ["string", "null"], "maxLength": 256, "description": "Their email, from the credential. For the record: the person is answered by Windlet, not by a name." }
+    "Message": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 4000, "description": "The answer, as the person will read it. Newlines are kept." }
   },
-  "required": ["ReplyId", "TenantId", "Message", "AuthorId"],
+  "required": ["ReplyId", "TenantId", "Message"],
   "additionalProperties": false,
   "x-source": "accounting",
   "x-scope": "admin",
   "impact": {
     "categories": ["communication"],
     "confirmation": "required",
-    "warning": "Sends words to a person on their support thread, in Windlet's name, at once."
+    "warning": "Sends words to a person on their support thread, in Windlet's name, at once, and emails them to the person's address."
   }
 }

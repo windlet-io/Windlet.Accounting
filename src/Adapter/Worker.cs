@@ -146,8 +146,8 @@ public class Worker
                 case SubmitFeedback submitFeedback:
                     aggregate = Handle(submitFeedback);
                     break;
-                case PostSupportReply postSupportReply:
-                    aggregate = Handle(postSupportReply);
+                case SendSupportReplyEmail sendSupportReplyEmail:
+                    aggregate = Handle(sendSupportReplyEmail);
                     break;
                 case RequestRegistration requestRegistration:
                     aggregate = Handle(requestRegistration);
@@ -331,13 +331,6 @@ public class Worker
         return aggregate;
     }
 
-    private IAggregate? Handle(PostSupportReply command)
-    {
-        var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
-        aggregate.PostSupportReply(command);
-        return aggregate;
-    }
-
     private IAggregate? Handle(SetModelProviderKey command)
     {
         if (_options.Encryption is not { } encryption)
@@ -360,7 +353,7 @@ public class Worker
         return aggregate;
     }
 
-    /// <summary>An administrator's own answer: the same stream and the same "no account → DLQ" as PostSupportReply (a human is waiting on it).</summary>
+    /// <summary>An administrator's own answer: on the person's stream, and no account → DLQ (a human is waiting on it).</summary>
     private IAggregate? Handle(SubmitSupportReply command)
     {
         var aggregate = _domainRepository.GetById<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
@@ -527,26 +520,53 @@ public class Worker
             _logger.LogInformation("SendInvitationEmail: no email due for this invitation (answered, withdrawn, expired or already sent)");
             return people;
         }
+        SendEmail(nameof(SendInvitationEmail), message, now, result => people.RecordInvitationEmail(command, result, now));
+        return people;
+    }
+
+    private IAggregate? Handle(SendSupportReplyEmail command)
+    {
+        var account = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
+        if (account is null)
+        {
+            _logger.LogInformation("SendSupportReplyEmail for an unknown account — ignored");
+            return NoOp();
+        }
+        var now = _options.UtcNow();
+        var message = account.SupportReplyEmailFor(command, _options.SiteUrl, now);
+        if (message is null)
+        {
+            _logger.LogInformation("SendSupportReplyEmail: no email due for this answer (already sent or refused, or the account closed)");
+            return account;
+        }
+        SendEmail(nameof(SendSupportReplyEmail), message, now, result => account.RecordSupportReplyEmail(command, result, now));
+        return account;
+    }
+
+    /// <summary>
+    /// Sends what an aggregate says is due and hands it what came of it. At least once, not exactly once: the provider takes no
+    /// idempotency key, so if this process stops (or the save fails) between the provider's acceptance and the event's append,
+    /// nothing is recorded and the next alignment sends it again.
+    /// </summary>
+    private void SendEmail(string command, Domain.Services.EmailMessage message, DateTime now, Action<Domain.Services.EmailDeliveryResult> record)
+    {
         if (_options.Email is null)
         {
-            _logger.LogError("SendInvitationEmail: not sent, the platform has no mail settings (MAILGUN_*); it is tried again at the next alignment");
-            return people;
+            _logger.LogError("{Command}: not sent, the platform has no mail settings (MAILGUN_*); it is tried again at the next alignment", command);
+            return;
         }
         if (now < _options.MailPause.Until)
         {
-            _logger.LogInformation("SendInvitationEmail: not tried, the mail provider failed less than {Pause} ago; it is tried again at the next alignment", MailPause.Length);
-            return people;
+            _logger.LogInformation("{Command}: not tried, the mail provider failed less than {Pause} ago; it is tried again at the next alignment", command, MailPause.Length);
+            return;
         }
-        // At least once, not exactly once: the provider takes no idempotency key, so if this process stops (or the save fails)
-        // between the provider's acceptance and the event's append, nothing is recorded and the next alignment sends it again.
         var result = _options.Email.Send(message);
-        people.RecordInvitationEmail(command, result, now);
+        record(result);
         if (result.Outcome == Domain.Services.EmailDeliveryOutcome.Transient)
         {
             _options.MailPause.Until = now + MailPause.Length;
-            _logger.LogError("SendInvitationEmail: the mail provider did not decide (HTTP {Status}); it is tried again at the next alignment", result.StatusCode);
+            _logger.LogError("{Command}: the mail provider did not decide (HTTP {Status}); it is tried again at the next alignment", command, result.StatusCode);
         }
-        return people;
     }
 
     private void SaveFirst(IAggregate aggregate, IWorkspaceCommand command)

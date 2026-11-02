@@ -1,0 +1,14 @@
+{
+  "id": "f1e2d3c4-5678-4321-9abc-def012345683",
+  "time": "2025-05-01T11:16:00.000Z",
+  "type": "SendSupportReplyEmail",
+  "source": "accounting",
+  "dataSchema": "send-support-reply-email/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "SenderId": "system:support-email-pm",
+    "SenderKind": "system",
+    "TenantId": "CORR-PORT-001",
+    "ReplyId": "aaaaaaaa-0000-4000-8000-00000000f004"
+  }
+}

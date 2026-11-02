@@ -18,9 +18,12 @@ public class ManagingAccount : AggregateBase
     public override string AggregateId => _identity?.Id ?? string.Empty;
     private AccountIdentity? _identity;
     private string _email = string.Empty;
-    private DateTime? _lastFeedbackApplies;
-    private DateTime? _lastSupportReplyApplies;
     private bool _isClosed;
+    /// <summary>Every message the thread holds, by its id: a redelivery is the same message again, whatever its stamp says.</summary>
+    private readonly HashSet<string> _supportMessages = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The answers whose email has come to nothing yet, by id, with the words the email says.</summary>
+    private readonly Dictionary<string, string> _unsentReplies = new(StringComparer.OrdinalIgnoreCase);
+    private int _unanswered;
     /// <summary>Every key hash the account has held: a claim redelivered for one of them is the same claim again, whatever came since.</summary>
     private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (long Bytes, string Upload)> _objects = new(StringComparer.Ordinal);
@@ -31,7 +34,6 @@ public class ManagingAccount : AggregateBase
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 256;
     private const int SettingValueMaxLength = 256;
-    private const int FeedbackMaxLength = 4000;
     private const int CloseReasonMaxLength = 200;
 
     public ManagingAccount()
@@ -44,6 +46,10 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<FeedbackSubmittedV1>(Apply);
         RegisterTransition<SupportReplyPostedV1>(Apply);
         RegisterTransition<SupportReplyPostedV2>(Apply);
+        RegisterTransition<FeedbackSubmittedV2>(Apply);
+        RegisterTransition<SupportReplyPostedV3>(Apply);
+        RegisterTransition<SupportReplyEmailedV1>(evt => _unsentReplies.Remove(evt.ReplyId));
+        RegisterTransition<SupportReplyEmailRejectedV1>(evt => _unsentReplies.Remove(evt.ReplyId));
         RegisterTransition<AccountClosedV1>(Apply);
         RegisterTransition<ObjectStoredV1>(Apply);
         RegisterTransition<ObjectDeletedV1>(Apply);
@@ -83,12 +89,30 @@ public class ManagingAccount : AggregateBase
         _identity.ClearApiKey();
     }
 
-    // The support thread is append-only; the only state it carries is the instant of the last message in each direction,
-    // the guard that makes a redelivered or out-of-order command a no-op. Two timelines on purpose: a person writing twice
-    // must never be held back by our answer, or the other way round.
-    private void Apply(FeedbackSubmittedV1 evt) => _lastFeedbackApplies = CommandTime.AppliesOf(evt.Metadata) ?? _lastFeedbackApplies;
-    private void Apply(SupportReplyPostedV1 evt) => _lastSupportReplyApplies = CommandTime.AppliesOf(evt.Metadata) ?? _lastSupportReplyApplies;
-    private void Apply(SupportReplyPostedV2 evt) => _lastSupportReplyApplies = CommandTime.AppliesOf(evt.Metadata) ?? _lastSupportReplyApplies;
+    // The support thread is append-only: what it carries is the ids it holds, how many of the person's messages wait for an
+    // answer, and the answers not yet emailed. V1 and V2 are history, for replay: nothing raises them, and their answers were never emailed.
+    private void Apply(FeedbackSubmittedV1 evt) => Heard(evt.FeedbackId);
+    private void Apply(FeedbackSubmittedV2 evt) => Heard(evt.FeedbackId);
+    private void Apply(SupportReplyPostedV1 evt) => Answered(evt.ReplyId);
+    private void Apply(SupportReplyPostedV2 evt) => Answered(evt.ReplyId);
+
+    private void Apply(SupportReplyPostedV3 evt)
+    {
+        Answered(evt.ReplyId);
+        _unsentReplies[evt.ReplyId] = evt.Message;
+    }
+
+    private void Heard(string id)
+    {
+        _supportMessages.Add(id);
+        _unanswered++;
+    }
+
+    private void Answered(string id)
+    {
+        _supportMessages.Add(id);
+        _unanswered = 0;
+    }
 
     // Closed is for good: the key goes with it, and nothing of the account's is recorded after it (no key, no message).
     private void Apply(AccountClosedV1 evt)
@@ -268,51 +292,16 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNullOrEmpty(cmd.FeedbackId, nameof(cmd.FeedbackId));
         Ensure.NotNullOrEmpty(cmd.TenantId, nameof(cmd.TenantId));
 
-        if (_identity == null || _isClosed)
+        if (!TakesSupportMessage(cmd.FeedbackId) || _unanswered >= SupportMessages.MaxUnanswered)
+            return;
+        if (SupportMessages.CleanMessage(cmd.Message) is not { } message)
             return;
 
-        // Reject replayed/out-of-order commands: anything not strictly newer than the last feedback
-        var applies = CommandTime.AppliesOf(cmd.Metadata);
-        if (applies != null && _lastFeedbackApplies != null && applies <= _lastFeedbackApplies)
-            return;
-
-        var message = cmd.Message?.Trim();
-        if (string.IsNullOrWhiteSpace(message) || message.Length > FeedbackMaxLength)
-            return;
-
-        RaiseEvent(new FeedbackSubmittedV1(cmd.FeedbackId, message, cmd.Page ?? string.Empty, _email, cmd.Metadata));
+        RaiseEvent(new FeedbackSubmittedV2(cmd.FeedbackId.ToLowerInvariant(), message, SupportMessages.CleanPage(cmd.Page),
+            SupportMessages.CleanContext(cmd.Context), SupportMessages.CleanTrail(cmd.Trail), cmd.Metadata));
     }
 
-    public void PostSupportReply(PostSupportReply cmd)
-    {
-        Ensure.NotNull(cmd, nameof(cmd));
-        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
-        Ensure.NotNullOrEmpty(cmd.ReplyId, nameof(cmd.ReplyId));
-        Ensure.NotNullOrEmpty(cmd.TenantId, nameof(cmd.TenantId));
-
-        // A reply is addressed to an account: none, nothing to reply to; a closed one is not written to.
-        if (_identity == null || _isClosed)
-            return;
-
-        // Reject replayed/out-of-order commands: anything not strictly newer than the last reply.
-        // Guarded independently of feedback so a user message and our reply can never starve
-        // each other (they interleave in one thread but are two separate command timelines).
-        var applies = CommandTime.AppliesOf(cmd.Metadata);
-        if (applies != null && _lastSupportReplyApplies != null && applies <= _lastSupportReplyApplies)
-            return;
-
-        var message = cmd.Message?.Trim();
-        if (string.IsNullOrWhiteSpace(message) || message.Length > FeedbackMaxLength)
-            return;
-
-        RaiseEvent(new SupportReplyPostedV1(cmd.ReplyId, message, cmd.AuthorEmail ?? string.Empty, _email, cmd.Metadata));
-    }
-
-    /// <summary>
-    /// An administrator's own answer: the same thread and the same reply guard as PostSupportReply, the record naming who
-    /// answered. The edge binds AuthorId/AuthorEmail to the administrator's session or their agent's key; an answer that
-    /// names nobody is nobody's and is not recorded. Raises V2 beside V1, which is the platform credential's and stays as it is.
-    /// </summary>
+    /// <summary>An administrator's own answer: an answer that names nobody is nobody's and is not recorded.</summary>
     public void SubmitSupportReply(SubmitSupportReply cmd)
     {
         Ensure.NotNull(cmd, nameof(cmd));
@@ -320,21 +309,41 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNullOrEmpty(cmd.ReplyId, nameof(cmd.ReplyId));
         Ensure.NotNullOrEmpty(cmd.TenantId, nameof(cmd.TenantId));
 
-        if (_identity == null || _isClosed)
+        if (!TakesSupportMessage(cmd.ReplyId) || !cmd.Metadata.TryGetValue("sender-id", out var by) || string.IsNullOrWhiteSpace(by))
+            return;
+        if (SupportMessages.CleanMessage(cmd.Message) is not { } message)
             return;
 
-        if (string.IsNullOrWhiteSpace(cmd.AuthorId))
-            return;
+        RaiseEvent(new SupportReplyPostedV3(cmd.ReplyId.ToLowerInvariant(), message, cmd.Metadata));
+    }
 
-        var applies = CommandTime.AppliesOf(cmd.Metadata);
-        if (applies != null && _lastSupportReplyApplies != null && applies <= _lastSupportReplyApplies)
-            return;
+    /// <summary>The thread is a person's, with an address to answer to; a closed account is not written to.</summary>
+    private bool TakesSupportMessage(string id) =>
+        _identity is { Kind: AccountKind.Individual } && !_isClosed && !_supportMessages.Contains(id);
 
-        var message = cmd.Message?.Trim();
-        if (string.IsNullOrWhiteSpace(message) || message.Length > FeedbackMaxLength)
-            return;
+    /// <summary>
+    /// The email an answer is due, or null when none is: the Worker sends it, since the aggregate does no I/O, and hands what came of
+    /// it to <see cref="RecordSupportReplyEmail"/>. An account with no address has nowhere to send it, for good, and that is recorded here.
+    /// </summary>
+    public EmailMessage? SupportReplyEmailFor(SendSupportReplyEmail cmd, string siteUrl, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (_identity == null || _isClosed || !_unsentReplies.TryGetValue(cmd.ReplyId ?? string.Empty, out var answer)) return null;
+        if (_email.Length > 0) return SupportEmails.Compose(_email, answer, siteUrl);
+        RaiseEvent(new SupportReplyEmailRejectedV1(cmd.ReplyId!.ToLowerInvariant(), "no address", CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        return null;
+    }
 
-        RaiseEvent(new SupportReplyPostedV2(cmd.ReplyId, message, cmd.AuthorId.Trim(), InputText.Sanitise(cmd.AuthorEmail, Emails.MaxLength) ?? string.Empty, _email, cmd.Metadata));
+    /// <summary>What came of the email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>
+    public void RecordSupportReplyEmail(SendSupportReplyEmail cmd, EmailDeliveryResult result, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(result, nameof(result));
+        var id = cmd.ReplyId.ToLowerInvariant();
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new SupportReplyEmailedV1(id, at, cmd.Metadata));
+        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new SupportReplyEmailRejectedV1(id, $"HTTP {result.StatusCode}", at, cmd.Metadata));
     }
 
     /// <summary>

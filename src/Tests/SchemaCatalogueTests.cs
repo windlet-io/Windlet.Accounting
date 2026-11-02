@@ -72,7 +72,7 @@ public class SchemaCatalogueTests
         {
             foreach (var person in new[] { "close-account/1.0", "generate-api-key/1.0", "approve-registration/1.0", "deny-registration/1.0", "approve-admin-registration/1.0", "deny-admin-registration/1.0" })
                 Assert.That(bySender[person], Is.EqualTo("person"), person);
-            foreach (var platform in new[] { "onboard-individual/1.0", "request-registration/1.0", "claim-registration/1.0", "request-admin-registration/1.0", "claim-admin-registration/1.0", "post-support-reply/1.0", "record-cash-bought/1.0", "record-cash-taken-back/1.0", "record-cash-restored/1.0" })
+            foreach (var platform in new[] { "onboard-individual/1.0", "request-registration/1.0", "claim-registration/1.0", "request-admin-registration/1.0", "claim-admin-registration/1.0", "send-support-reply-email/1.0", "record-cash-bought/1.0", "record-cash-taken-back/1.0", "record-cash-restored/1.0" })
                 Assert.That((byScope[platform], bySender[platform]), Is.EqualTo(("platform", (string?)null)), platform);
             foreach (var admin in new[] { "approve-admin-registration/1.0", "deny-admin-registration/1.0", "revoke-admin-key/1.0", "submit-support-reply/1.0", "set-platform-setting/1.0", "grant-cash/1.0", "refund-cash/1.0" })
                 Assert.That(byScope[admin], Is.EqualTo("admin"), admin);
@@ -136,7 +136,7 @@ public class SchemaCatalogueTests
             ("invite-member", "Email", "maria at acme"), ("invite-member", "TenantId", " "), ("remove-member", "MemberId", " "), ("hand-over-workspace", "NewOwnerId", " "),
             ("accept-invitation", "InvitationId", "not-a-uuid"), ("decline-invitation", "InvitationId", "not-a-uuid"), ("cancel-invitation", "InvitationId", "not-a-uuid"),
             ("set-billing-identity", "LegalName", " "), ("set-billing-identity", "BillingEmail", "ada"), ("set-billing-identity", "AddressLines", new List<string>()),
-            ("submit-feedback-1_0", "Message", "   "), ("post-support-reply-1_0", "Message", " "), ("submit-support-reply", "AuthorId", " "),
+            ("submit-feedback-1_0", "Message", "   "), ("submit-feedback-1_0", "FeedbackId", "not-a-uuid"), ("submit-feedback-1_0", "Page", "/accounts?token=x"), ("submit-support-reply", "Message", " "), ("submit-support-reply", "ReplyId", "not-a-uuid"), ("send-support-reply-email", "ReplyId", "not-a-uuid"),
             ("request-registration", "AgentLabel", "     "), ("claim-registration", "KeyLabel", " "), ("close-account", "TenantId", " "),
         };
         Assert.Multiple(() =>
