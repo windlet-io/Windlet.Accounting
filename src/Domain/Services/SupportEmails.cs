@@ -10,6 +10,7 @@ public static class SupportEmails
 {
     public const string Tag = "support-reply";
     public const string Subject = "We answered your message on Windlet";
+    public const string From = "Windlet <support@windlet.io>";
 
     public static EmailMessage Compose(string to, string answer, string siteUrl)
     {
@@ -26,6 +27,6 @@ public static class SupportEmails
             "<p>To answer, sign in and open the speech bubble at the top of the page.</p>" +
             $"<p><a href=\"{E(link)}\" style=\"display:inline-block;padding:10px 18px;background:#111;color:#fff;text-decoration:none;border-radius:8px\">Open Windlet</a></p>" +
             "</body></html>";
-        return new EmailMessage(to, Subject, text, html, Tag);
+        return new EmailMessage(to, Subject, text, html, Tag, From);
     }
 }

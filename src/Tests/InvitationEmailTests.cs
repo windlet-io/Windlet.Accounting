@@ -153,6 +153,31 @@ public class InvitationEmailTests
         Assert.That(redacted, Does.Not.Contain("\n"));
     }
 
+    [TestCase(null, "Windlet <invitations@mg.windlet.io>")]
+    [TestCase(SupportEmails.From, SupportEmails.From)]
+    public void A_message_goes_from_its_own_address_when_it_names_one_and_otherwise_from_the_settings(string? own, string sentFrom)
+    {
+        var wire = new CapturingWire();
+        var delivery = new Host.MailgunEmailDelivery(new HttpClient(wire), new Host.MailgunOptions("https://api.eu.mailgun.net", "mg.windlet.io", "Windlet <invitations@mg.windlet.io>", "k"), NullLogger<Host.MailgunEmailDelivery>.Instance);
+
+        var result = delivery.Send(new EmailMessage("someone@example.com", "s", "t", "<p>t</p>", "tag", own));
+
+        Assert.That(result.Outcome, Is.EqualTo(EmailDeliveryOutcome.Sent));
+        Assert.That(wire.Form!["from"], Is.EqualTo(sentFrom));
+    }
+
+    private sealed class CapturingWire : HttpMessageHandler
+    {
+        public Dictionary<string, string>? Form { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var sent = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Form = sent.Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')));
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+        }
+    }
+
     [Test]
     public void Mail_settings_are_complete_only_with_all_four_and_one_address_as_the_sender()
     {

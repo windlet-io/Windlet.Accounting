@@ -123,6 +123,12 @@ public class SupportTests
     }
 
     [Test]
+    public void An_answer_goes_from_the_support_address()
+    {
+        Assert.That(SupportEmails.Compose("someone@example.com", "Looking now", "https://windlet.test").From, Is.EqualTo("Windlet <support@windlet.io>"));
+    }
+
+    [Test]
     public void Past_the_limits_its_schema_states_a_message_is_refused_naming_the_field()
     {
         Onboard();

@@ -8,7 +8,7 @@ namespace Host;
 
 /// <param name="BaseUrl">https://api.eu.mailgun.net (EU accounts) or https://api.mailgun.net (US).</param>
 /// <param name="Domain">The sending domain configured in Mailgun.</param>
-/// <param name="From">The sender, on that domain: Windlet &lt;invitations@mg.windlet.io&gt;.</param>
+/// <param name="From">The sender, on that domain: Windlet &lt;invitations@mg.windlet.io&gt;. A message that names its own goes from that.</param>
 public sealed record MailgunOptions(string? BaseUrl, string? Domain, string? From, string? ApiKey)
 {
     /// <summary>All four set, and From one address: a malformed sender would come back as the provider's 400, which reads as
@@ -37,7 +37,7 @@ public sealed class MailgunEmailDelivery(HttpClient http, MailgunOptions options
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"api:{options.ApiKey}")));
         request.Content = new FormUrlEncodedContent(
         [
-            new("from", options.From!), new("to", message.To), new("subject", message.Subject), new("text", message.Text), new("html", message.Html),
+            new("from", message.From ?? options.From!), new("to", message.To), new("subject", message.Subject), new("text", message.Text), new("html", message.Html),
             new("o:tag", message.Tag), new("o:tracking", "no"), new("o:tracking-clicks", "no"), new("o:tracking-opens", "no")
         ]);
         try

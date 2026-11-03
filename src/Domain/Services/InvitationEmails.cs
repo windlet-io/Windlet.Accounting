@@ -3,7 +3,7 @@ using System.Net;
 namespace Domain.Services;
 
 /// <summary>One email: the one recipient (personal data: never logged), what it says, and a provider tag for its kind.</summary>
-public sealed record EmailMessage(string To, string Subject, string Text, string Html, string Tag);
+public sealed record EmailMessage(string To, string Subject, string Text, string Html, string Tag, string? From = null);
 
 public enum EmailDeliveryOutcome
 {
