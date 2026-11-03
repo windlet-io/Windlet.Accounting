@@ -27,7 +27,6 @@ public class AccountIdentity
     public AccountKind Kind { get; }
     /// <summary>The person's email, from their sign-in; a workspace has none of its own (its invoice has one, on the billing identity).</summary>
     public string? Email { get; }
-    public string? ApiKey { get; private set; }
     public BillingIdentity? BillingIdentity { get; private set; }
     /// <summary>When the account last changed: a command stamped at or before it is a redelivery or an out-of-order replay.</summary>
     public DateTime Applies { get; private set; }
@@ -37,9 +36,6 @@ public class AccountIdentity
     {
         if (applies > Applies) Applies = applies;
     }
-    public void SetApiKey(string apiKey) => ApiKey = apiKey;
-    /// <summary>No key, as at onboarding: the close takes it away.</summary>
-    public void ClearApiKey() => ApiKey = null;
     public void SetBillingIdentity(BillingIdentity identity, DateTime applies)
     {
         BillingIdentity = identity;

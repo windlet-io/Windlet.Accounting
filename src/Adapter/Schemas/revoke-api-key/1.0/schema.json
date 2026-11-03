@@ -1,10 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RevokeApiKey",
-  "description": "Revokes the account's agent key: the agent holding it stops working at once, and the account holds no key until the person mints the next one. Sent by the person, signed in, or by the agent holding the key, to sign itself out. Produces: ApiKeyRevokedV1.",
+  "description": "Revokes one of the account's agent keys: the agent holding it stops working at once, the event stream open under it ends, and the others stand. Sent by the person, signed in, naming the key by KeyId, or by an agent to sign itself out, which ends its own key alone. Refused naming KeyId when the account holds no such key. Produces: ApiKeyRevokedV2.",
   "type": "object",
   "properties": {
-    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." }
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account: the route binds it." },
+    "KeyId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "Which key: its id in get-account's keys. An agent leaves it out to end its own, and may name no other." }
   },
   "required": ["TenantId"],
   "additionalProperties": false,
@@ -13,6 +14,6 @@
   "impact": {
     "categories": ["compliance"],
     "confirmation": "required",
-    "warning": "The agent holding the key is signed out at once; a new key has to be minted on the account page."
+    "warning": "The agent holding that key is signed out at once, and it cannot be recovered; the other keys keep working."
   }
 }

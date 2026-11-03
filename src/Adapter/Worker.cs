@@ -636,7 +636,7 @@ public class Worker
         {
             _domainRepository.Save(account);
             _logger.LogInformation("Handled '{Type}' AggregateId:'{TenantId}' [0]Resulted event:'{Event}'",
-                command.Metadata["command-type"], account.AggregateId, nameof(Domain.Events.ApiKeyGeneratedV1));
+                command.Metadata["command-type"], account.AggregateId, nameof(Domain.Events.ApiKeyGeneratedV2));
         }
         return registration;
     }

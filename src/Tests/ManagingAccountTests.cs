@@ -88,7 +88,7 @@ public class ManagingAccountTests
         Assert.That(((IndividualOnboardedV1)AccountEvents.Single()).OnboardedAt, Is.EqualTo(OnboardedAt));
     }
 
-    // ── The key: one, minted on the account page, replaced by the next ──
+    // ── The keys: several, each minted on the account page or claimed, each revoked on its own ──
 
     [Test]
     public void Given_OnboardedIndividual_When_GenerateApiKey_Then_ApiKeyGenerated_OnTheAccountStream()
@@ -96,7 +96,7 @@ public class ManagingAccountTests
         Onboard();
         GenerateKey();
 
-        var evt = Of<ApiKeyGeneratedV1>().Single();
+        var evt = Of<ApiKeyGeneratedV2>().Single();
         Assert.Multiple(() =>
         {
             Assert.That(evt.Hash, Is.EqualTo("abc123XYZ-hash-value"));
@@ -113,16 +113,58 @@ public class ManagingAccountTests
     }
 
     [Test]
-    public void Given_OnboardedIndividual_When_GenerateApiKey_IsReplayedOrOld_Then_NoSecondKey()
+    public void Given_OnboardedIndividual_When_GenerateApiKey_IsRedelivered_Then_NoSecondKey()
     {
         Onboard();
         GenerateKey();
         GenerateKey();
         GenerateKey(at: OnboardedAt.AddMinutes(30));
-        Assert.That(Of<ApiKeyGeneratedV1>(), Has.Count.EqualTo(1), "a replay (same stamp) and an older command record no key");
+        Assert.That(Of<ApiKeyGeneratedV2>(), Has.Count.EqualTo(1), "the same hash is the same key, whatever its stamp");
+    }
 
-        GenerateKey(at: OnboardedAt.AddHours(2), edits: new Dictionary<string, dynamic?> { ["Hash"] = "a-second-hash" });
-        Assert.That(Of<ApiKeyGeneratedV1>().Select(e => e.Hash), Is.EqualTo(new[] { "abc123XYZ-hash-value", "a-second-hash" }), "a later one replaces the key");
+    [Test]
+    public void Given_A_Key_When_Another_Is_Generated_Whatever_Its_Stamp_Then_Both_Stand_Under_Their_Own_Ids()
+    {
+        Onboard();
+        GenerateKey();
+        GenerateKey(at: OnboardedAt.AddMinutes(30), edits: new Dictionary<string, dynamic?> { ["Hash"] = "a-second-hash" });
+
+        var keys = Of<ApiKeyGeneratedV2>();
+        Assert.That(keys.Select(e => e.Hash), Is.EqualTo(new[] { "abc123XYZ-hash-value", "a-second-hash" }), "a mint and a sign-in may cross");
+        Assert.That(keys[0].KeyId, Is.Not.EqualTo(keys[1].KeyId));
+        Assert.That(keys[0].KeyId, Does.Match("^[0-9a-f]{16}$"));
+        Assert.That(Of<ApiKeyRevokedV2>(), Is.Empty, "a new key cuts off nothing");
+    }
+
+    [Test]
+    public void Given_An_Account_At_The_Bound_When_GenerateApiKey_Then_NoKey_Until_One_Is_Revoked()
+    {
+        Onboard();
+        for (var i = 0; i < 11; i++)
+            GenerateKey(at: OnboardedAt.AddMinutes(i + 1), edits: new Dictionary<string, dynamic?> { ["Hash"] = $"hash-{i}" });
+        Assert.That(Of<ApiKeyGeneratedV2>(), Has.Count.EqualTo(10), "the eleventh takes no room");
+
+        RevokeKey(edits: new Dictionary<string, dynamic?> { ["KeyId"] = Of<ApiKeyGeneratedV2>()[0].KeyId });
+        GenerateKey(at: OnboardedAt.AddHours(3), edits: new Dictionary<string, dynamic?> { ["Hash"] = "hash-after" });
+        Assert.That(Of<ApiKeyGeneratedV2>().Last().Hash, Is.EqualTo("hash-after"));
+    }
+
+    [Test]
+    public void Given_A_Key_From_Before_Several_When_Others_Come_Then_It_Stands_As_Default_And_Is_Revoked_By_That_Id()
+    {
+        Onboard();
+        _repo.EventStore[TenantId].Add(new ApiKeyGeneratedV1("an-old-hash", new Dictionary<string, string> { ["$correlationId"] = TenantId, ["$applies"] = OnboardedAt.AddMinutes(1).ToString("O") }, "windlet"));
+
+        GenerateKey(at: OnboardedAt.AddMinutes(30), edits: new Dictionary<string, dynamic?> { ["Hash"] = "an-old-hash" });
+        Assert.That(Of<ApiKeyGeneratedV2>(), Is.Empty, "the hash it held is still known");
+
+        GenerateKey();
+        RevokeKey();
+        RevokeKey(at: OnboardedAt.AddHours(3));
+        Assert.That(Of<ApiKeyRevokedV2>().Single().KeyId, Is.EqualTo("default"));
+
+        RevokeKey(at: OnboardedAt.AddHours(4), edits: new Dictionary<string, dynamic?> { ["KeyId"] = Of<ApiKeyGeneratedV2>().Single().KeyId });
+        Assert.That(Of<ApiKeyRevokedV2>(), Has.Count.EqualTo(2), "the new one, by its own id");
     }
 
     [Test]
@@ -130,7 +172,7 @@ public class ManagingAccountTests
     {
         Onboard();
         GenerateKey(edits: new Dictionary<string, dynamic?> { ["Label"] = "  account page  " });
-        Assert.That(Of<ApiKeyGeneratedV1>().Single().KeyLabel, Is.EqualTo("account page"));
+        Assert.That(Of<ApiKeyGeneratedV2>().Single().KeyLabel, Is.EqualTo("account page"));
     }
 
     // ── Revoking the key: the account keeps going with none, until the next one ──
@@ -138,19 +180,22 @@ public class ManagingAccountTests
     private void RevokeKey(DateTime? at = null, Dictionary<string, dynamic?>? edits = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/revoke-api-key.json", edits ?? [], at ?? OnboardedAt.AddHours(2)));
 
+    private Dictionary<string, dynamic?> TheKey(int which = 0) => new() { ["KeyId"] = Of<ApiKeyGeneratedV2>()[which].KeyId };
+
     [Test]
     public void Given_A_Key_When_RevokeApiKey_Then_ApiKeyRevoked_Once_AndARedeliveryIsANoOp()
     {
         Onboard();
         GenerateKey();
 
-        RevokeKey();
-        RevokeKey();
-        RevokeKey(at: OnboardedAt.AddHours(3));
+        RevokeKey(edits: TheKey());
+        RevokeKey(edits: TheKey());
+        RevokeKey(at: OnboardedAt.AddHours(3), edits: TheKey());
 
-        var revoked = Of<ApiKeyRevokedV1>().Single();
+        var revoked = Of<ApiKeyRevokedV2>().Single();
         Assert.Multiple(() =>
         {
+            Assert.That(revoked.KeyId, Is.EqualTo(Of<ApiKeyGeneratedV2>().Single().KeyId));
             Assert.That(revoked.RevokedAt, Is.EqualTo(OnboardedAt.AddHours(2)), "the envelope's time");
             Assert.That(revoked.Metadata["$correlationId"], Is.EqualTo(TenantId));
             Assert.That(revoked.Metadata["tenant-id"], Is.EqualTo(TenantId));
@@ -158,12 +203,17 @@ public class ManagingAccountTests
     }
 
     [Test]
-    public void Given_A_Key_When_A_RevokeApiKey_Stamped_Before_It_Arrives_Then_The_Key_Stands()
+    public void Given_Two_Keys_When_One_Is_Revoked_Though_A_Later_Key_Crossed_It_Then_It_Goes_And_The_Other_Stands()
     {
         Onboard();
         GenerateKey();
-        RevokeKey(at: OnboardedAt.AddMinutes(30));
-        Assert.That(Of<ApiKeyRevokedV1>(), Is.Empty, "a revoke sent before the key was minted is not about this key");
+        GenerateKey(at: OnboardedAt.AddHours(5), edits: new Dictionary<string, dynamic?> { ["Hash"] = "a-later-hash" });
+
+        RevokeKey(edits: TheKey());
+
+        Assert.That(Of<ApiKeyRevokedV2>().Single().KeyId, Is.EqualTo(Of<ApiKeyGeneratedV2>()[0].KeyId), "the id says which key, whatever came since");
+        RevokeKey(edits: new Dictionary<string, dynamic?> { ["KeyId"] = "no-such-key" });
+        Assert.That(Of<ApiKeyRevokedV2>(), Has.Count.EqualTo(1), "an id it does not hold raises nothing");
     }
 
     [Test]
@@ -171,10 +221,10 @@ public class ManagingAccountTests
     {
         Onboard();
         GenerateKey();
-        RevokeKey();
+        RevokeKey(edits: TheKey());
         GenerateKey(at: OnboardedAt.AddHours(4), edits: new Dictionary<string, dynamic?> { ["Hash"] = "a-key-after-the-revoke" });
         Assert.That(AccountEvents.Select(e => e.GetType().Name),
-            Is.EqualTo(new[] { nameof(IndividualOnboardedV1), nameof(ApiKeyGeneratedV1), nameof(ApiKeyRevokedV1), nameof(ApiKeyGeneratedV1) }));
+            Is.EqualTo(new[] { nameof(IndividualOnboardedV1), nameof(ApiKeyGeneratedV2), nameof(ApiKeyRevokedV2), nameof(ApiKeyGeneratedV2) }));
     }
 
     [Test]
@@ -185,8 +235,8 @@ public class ManagingAccountTests
         RevokeKey();
         GenerateKey();
         Close(at: OnboardedAt.AddHours(3));
-        RevokeKey(at: OnboardedAt.AddHours(4));
-        Assert.That(Of<ApiKeyRevokedV1>(), Is.Empty, "no key to revoke before it, and the close took it after");
+        RevokeKey(at: OnboardedAt.AddHours(4), edits: TheKey());
+        Assert.That(Of<ApiKeyRevokedV2>(), Is.Empty, "no key to revoke before it, and the close took it after");
     }
 
     // ── Closing an account: for good, once; nothing of the person's is recorded after it ──
@@ -202,7 +252,7 @@ public class ManagingAccountTests
         Close();
 
         Assert.That(AccountEvents.Select(e => e.GetType().Name),
-            Is.EqualTo(new[] { nameof(IndividualOnboardedV1), nameof(ApiKeyGeneratedV1), nameof(AccountClosedV1) }), "closed once, whatever is redelivered after");
+            Is.EqualTo(new[] { nameof(IndividualOnboardedV1), nameof(ApiKeyGeneratedV2), nameof(AccountClosedV1) }), "closed once, whatever is redelivered after");
         var closed = (AccountClosedV1)AccountEvents.Last();
         Assert.Multiple(() =>
         {
@@ -239,7 +289,7 @@ public class ManagingAccountTests
 
         GenerateKey(at: ClosedAt.AddMinutes(15), edits: new Dictionary<string, dynamic?> { ["Hash"] = "a-key-minted-after-the-close" });
 
-        Assert.That(Of<ApiKeyGeneratedV1>().Select(e => e.Hash), Is.EqualTo(new[] { "abc123XYZ-hash-value" }), "no key after the close");
+        Assert.That(Of<ApiKeyGeneratedV2>().Select(e => e.Hash), Is.EqualTo(new[] { "abc123XYZ-hash-value" }), "no key after the close");
         Assert.That(AccountEvents.Last(), Is.TypeOf<AccountClosedV1>());
     }
 
@@ -303,11 +353,10 @@ public class ManagingAccountTests
         SetBilling(at: OnboardedAt.AddHours(1), edits: new Dictionary<string, dynamic?> { ["LegalName"] = "Older Ltd" });
         Assert.That(Of<BillingIdentitySetV1>().Select(e => e.LegalName), Is.EqualTo(new[] { "Ada Lovelace" }));
 
-        // Every account change advances its clock: a key stamped before the billing identity was set is a replay too.
-        GenerateKey(at: OnboardedAt.AddHours(1));
-        Assert.That(Of<ApiKeyGeneratedV1>(), Is.Empty);
+        // A key's own arrival advances the clock: a billing identity stamped before it is a replay too.
         GenerateKey(at: OnboardedAt.AddHours(3));
-        Assert.That(Of<ApiKeyGeneratedV1>(), Has.Count.EqualTo(1));
+        SetBilling(at: OnboardedAt.AddHours(2.5), edits: new Dictionary<string, dynamic?> { ["LegalName"] = "Crossed Ltd" });
+        Assert.That(Of<BillingIdentitySetV1>().Select(e => e.LegalName), Is.EqualTo(new[] { "Ada Lovelace" }));
     }
 
     [Test]

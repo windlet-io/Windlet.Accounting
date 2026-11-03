@@ -6,6 +6,7 @@
   "dataSchema": "revoke-api-key/1.0",
   "dataContentType": "application/json",
   "data": {
-    "TenantId": "CORR-PORT-001"
+    "TenantId": "CORR-PORT-001",
+    "KeyId": "default"
   }
 }

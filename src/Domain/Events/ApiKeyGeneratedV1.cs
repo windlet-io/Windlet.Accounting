@@ -1,5 +1,6 @@
 namespace Domain.Events;
 
+/// <summary>History, for replay: the account's one key, replacing the last. Nothing raises it since <see cref="ApiKeyGeneratedV2"/>; the key it left is the account's <c>default</c>.</summary>
 public class ApiKeyGeneratedV1 : Evento.Event
 {
     public string Hash { get; }

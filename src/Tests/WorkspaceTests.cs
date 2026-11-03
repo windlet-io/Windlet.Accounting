@@ -189,7 +189,7 @@ public class WorkspaceTests
         Send("generate-api-key", Created.AddMinutes(10), new Dictionary<string, dynamic?> { ["TenantId"] = Workspace });
         Send("close-account", Created.AddMinutes(20), new Dictionary<string, dynamic?> { ["TenantId"] = Workspace });
 
-        Assert.That(Of<ApiKeyGeneratedV1>(), Is.Empty, "its shared key is a later slice");
+        Assert.That(Of<ApiKeyGeneratedV2>(), Is.Empty, "its shared key is a later slice");
         Assert.That(Of<AccountClosedV1>(), Is.Empty, "it would leave its people open: close-workspace closes both");
     }
 
@@ -202,7 +202,7 @@ public class WorkspaceTests
         later.Process(Helpers.BuildCloudRequest("./PayloadSamples/approve-registration.json", new Dictionary<string, dynamic?> { ["TenantId"] = Workspace }, Created.AddMinutes(3)));
         later.Process(Helpers.BuildCloudRequest("./PayloadSamples/claim-registration.json", new Dictionary<string, dynamic?> { ["TenantId"] = Workspace }, Created.AddMinutes(4)));
 
-        Assert.That(Of<ApiKeyGeneratedV1>(), Is.Empty);
+        Assert.That(Of<ApiKeyGeneratedV2>(), Is.Empty);
         Assert.That(_repo.EventStore["9d2f7b1e-3c4a-4e5f-8a6b-7c8d9e0f1a2b"].Last(), Is.TypeOf<RegistrationClaimedV1>());
     }
 

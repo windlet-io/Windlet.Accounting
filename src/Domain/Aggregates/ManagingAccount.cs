@@ -1,4 +1,6 @@
-﻿using Domain.Aggregates.Entities;
+﻿using System.Security.Cryptography;
+using System.Text;
+using Domain.Aggregates.Entities;
 using Domain.Aggregates.ValueObjects;
 using Domain.Commands;
 using Domain.Events;
@@ -10,7 +12,7 @@ namespace Domain.Aggregates;
 /// <summary>
 /// The account (tenant) of either kind of identity (behavioralstate/spec#123, decisions 1 and 5): a person's, keyed by their
 /// sign-in's subject, or a workspace's, keyed by the id the platform minted. Onboarded once, holding the legal entity its
-/// invoices name, at most ONE API key (a person's: a workspace takes none here), its support thread, and closed for good. Every guard is a
+/// invoices name, its API keys up to <see cref="MaxKeys"/> (a person's: a workspace takes none here), its support thread, and closed for good. Every guard is a
 /// silent no-op: the edge refuses in words first, and what reaches here that cannot apply is not domain history.
 /// </summary>
 public class ManagingAccount : AggregateBase
@@ -24,7 +26,9 @@ public class ManagingAccount : AggregateBase
     /// <summary>The answers whose email has come to nothing yet, by id, with the words the email says.</summary>
     private readonly Dictionary<string, string> _unsentReplies = new(StringComparer.OrdinalIgnoreCase);
     private int _unanswered;
-    /// <summary>Every key hash the account has held: a claim redelivered for one of them is the same claim again, whatever came since.</summary>
+    /// <summary>The ids of the keys the account holds now.</summary>
+    private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
+    /// <summary>Every key hash the account has held: a command redelivered for one of them is the same command again, whatever came since.</summary>
     private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (long Bytes, string Upload)> _objects = new(StringComparer.Ordinal);
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
@@ -33,6 +37,10 @@ public class ManagingAccount : AggregateBase
     private readonly Dictionary<string, (bool Held, DateTime At)> _modelKeys = new(StringComparer.Ordinal);
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 256;
+    /// <summary>The most agent keys an account holds at once; the edge refuses past it in words first.</summary>
+    public const int MaxKeys = 10;
+    /// <summary>The id of the key an <see cref="ApiKeyGeneratedV1"/> left: the one key an account held before it could hold several.</summary>
+    public const string DefaultKeyId = "default";
     private const int SettingValueMaxLength = 256;
     private const int CloseReasonMaxLength = 200;
 
@@ -43,6 +51,8 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<BillingIdentitySetV1>(Apply);
         RegisterTransition<ApiKeyGeneratedV1>(Apply);
         RegisterTransition<ApiKeyRevokedV1>(Apply);
+        RegisterTransition<ApiKeyGeneratedV2>(Apply);
+        RegisterTransition<ApiKeyRevokedV2>(Apply);
         RegisterTransition<FeedbackSubmittedV1>(Apply);
         RegisterTransition<SupportReplyPostedV1>(Apply);
         RegisterTransition<SupportReplyPostedV2>(Apply);
@@ -78,7 +88,7 @@ public class ManagingAccount : AggregateBase
         if (_identity == null) return;
         if (CommandTime.AppliesOf(evt.Metadata) is { } applies)
             _identity.SetApplies(applies);
-        _identity.SetApiKey(evt.Hash);
+        _keys.Add(DefaultKeyId);
         _keysHeld.Add(evt.Hash);
     }
 
@@ -86,7 +96,23 @@ public class ManagingAccount : AggregateBase
     {
         if (_identity == null) return;
         _identity.SetApplies(evt.RevokedAt);
-        _identity.ClearApiKey();
+        _keys.Remove(DefaultKeyId);
+    }
+
+    private void Apply(ApiKeyGeneratedV2 evt)
+    {
+        if (_identity == null) return;
+        if (CommandTime.AppliesOf(evt.Metadata) is { } applies)
+            _identity.SetApplies(applies);
+        _keys.Add(evt.KeyId);
+        _keysHeld.Add(evt.Hash);
+    }
+
+    private void Apply(ApiKeyRevokedV2 evt)
+    {
+        if (_identity == null) return;
+        _identity.SetApplies(evt.RevokedAt);
+        _keys.Remove(evt.KeyId);
     }
 
     // The support thread is append-only: what it carries is the ids it holds, how many of the person's messages wait for an
@@ -114,10 +140,10 @@ public class ManagingAccount : AggregateBase
         _unanswered = 0;
     }
 
-    // Closed is for good: the key goes with it, and nothing of the account's is recorded after it (no key, no message).
+    // Closed is for good: its keys go with it, and nothing of the account's is recorded after it (no key, no message).
     private void Apply(AccountClosedV1 evt)
     {
-        _identity?.ClearApiKey();
+        _keys.Clear();
         _isClosed = true;
     }
 
@@ -347,8 +373,9 @@ public class ManagingAccount : AggregateBase
     }
 
     /// <summary>
-    /// A key minted on the account page replaces the one the account held. A closed account takes none, and a workspace takes
-    /// none (its shared key is spec#200 slice 6); a command stamped at or before the account's last change is a replay.
+    /// A key minted on the account page, added beside those the account holds. A closed account takes none, and a workspace takes
+    /// none (its shared key is spec#200 slice 6). Idempotent on the hash, held now or ever; an account at <see cref="MaxKeys"/>
+    /// raises nothing. The command's stamp decides nothing: a mint and a sign-in may cross, and both keys stand.
     /// </summary>
     public void GenerateApiKey(GenerateApiKey cmd, DateTime utcNow)
     {
@@ -357,19 +384,20 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
         Ensure.NotNullOrWhiteSpace(cmd.Hash, nameof(cmd.Hash));
 
-        if (!TakesKeys)
+        if (!TakesKeys || _keysHeld.Contains(cmd.Hash) || _keys.Count >= MaxKeys)
             return;
 
-        if (IsOldCommand(cmd, utcNow))
-            return;
-
-        RaiseEvent(new ApiKeyGeneratedV1(cmd.Hash, cmd.Metadata, InputText.Sanitise(cmd.Label, Registering.AgentLabelMaxLength)));
+        RaiseEvent(new ApiKeyGeneratedV2(KeyIdOf(cmd.Hash), cmd.Hash, InputText.Sanitise(cmd.Label, Registering.AgentLabelMaxLength) ?? string.Empty, cmd.Metadata));
     }
 
+    /// <summary>A key's id, the same whichever redelivery raises it: from its hash, and telling nothing of it.</summary>
+    private static string KeyIdOf(string hash) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hash)))[..16];
+
     /// <summary>
-    /// Revokes the key the account holds: the agent holding it stops working as soon as the projection lands. No key (none was
-    /// minted, a revoke already took it, the close took it), no account, or a command stamped at or before the account's last
-    /// change raises nothing.
+    /// Revokes the key the command names: the agent holding it stops working as soon as the projection lands, and the others
+    /// stand. A key the account does not hold (a revoke already took it, the close took it) or no account raises nothing. The
+    /// id says which key, so the command's stamp decides nothing: a sign-in crossing it does not save the key it names.
     /// </summary>
     public void RevokeApiKey(RevokeApiKey cmd, DateTime utcNow)
     {
@@ -377,12 +405,10 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
         Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
 
-        if (_identity?.ApiKey == null || _isClosed)
-            return;
-        if (IsOldCommand(cmd, utcNow))
+        if (_identity == null || _isClosed || !_keys.Contains(cmd.KeyId ?? string.Empty))
             return;
 
-        RaiseEvent(new ApiKeyRevokedV1(CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        RaiseEvent(new ApiKeyRevokedV2(cmd.KeyId!, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
     /// <summary>
@@ -424,10 +450,10 @@ public class ManagingAccount : AggregateBase
 
     /// <summary>
     /// The key an agent claimed through an approved registration (called by Registering.Claim): records the
-    /// hash on THIS account exactly like GenerateApiKey does, labelled with the agent. Idempotent on the hash, held now
-    /// or ever (a key is 256 random bits, so no other claim carries it): a redelivered claim after a crash between the two
-    /// saves raises nothing here and lets the registration step complete, even when a revoke or a newer key landed on the
-    /// account in between. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
+    /// hash on THIS account exactly like GenerateApiKey does, labelled with the agent, beside those it holds. Idempotent on the
+    /// hash, held now or ever (a key is 256 random bits, so no other claim carries it): a redelivered claim after a crash between
+    /// the two saves raises nothing here and lets the registration step complete, even when a revoke landed on the account in
+    /// between. An account at <see cref="MaxKeys"/> raises nothing either: the edge refused before it got here. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
     /// tenant): the claim command's own metadata is keyed on the REGISTRATION id, which a projection
     /// must never see as a tenant. No account, a closed one, or a workspace: silent no-op.
     /// </summary>
@@ -436,7 +462,7 @@ public class ManagingAccount : AggregateBase
         Ensure.NotNull(claimMetadata, nameof(claimMetadata));
         if (!TakesKeys) return;
         if (!CommandTime.IsSha256Hex(keyHash)) return;
-        if (_keysHeld.Contains(keyHash)) return;
+        if (_keysHeld.Contains(keyHash) || _keys.Count >= MaxKeys) return;
         var at = CommandTime.AppliesOf(claimMetadata) ?? utcNow;
         var metadata = new Dictionary<string, string>(claimMetadata)
         {
@@ -444,7 +470,7 @@ public class ManagingAccount : AggregateBase
             ["tenant-id"] = _identity.Id,
             ["$applies"] = at.ToString("O")
         };
-        RaiseEvent(new ApiKeyGeneratedV1(keyHash, metadata, InputText.Sanitise(keyLabel, Registering.AgentLabelMaxLength) ?? string.Empty));
+        RaiseEvent(new ApiKeyGeneratedV2(KeyIdOf(keyHash), keyHash, InputText.Sanitise(keyLabel, Registering.AgentLabelMaxLength) ?? string.Empty, metadata));
     }
 
     /// <summary>A command stamped at or before the account's last change is a queue redelivery or an out-of-order replay.</summary>

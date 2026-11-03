@@ -34,8 +34,8 @@ KurrentDB
 |---|---|---|---|
 | `ManagingAccount` (the person's id, or the workspace's) | `onboard-individual` | the platform, on first sign-in | `IndividualOnboardedV1` |
 | | `set-billing-identity` | the person or their agent; on a workspace, its owner | `BillingIdentitySetV1` |
-| | `generate-api-key` | the person, signed in (a person's account only) | `ApiKeyGeneratedV1` |
-| | `revoke-api-key` | the person, signed in, or the agent holding the key | `ApiKeyRevokedV1` |
+| | `generate-api-key` | the person, signed in (a person's account only; 10 keys at most) | `ApiKeyGeneratedV2` |
+| | `revoke-api-key` (`KeyId`) | the person, signed in, or the agent holding that key | `ApiKeyRevokedV2` |
 | | `submit-feedback` (a person's account only; a repeated id, a closed account or more than 20 messages unanswered record nothing, and the edge refuses the last in words) | the person, signed in, or the account's agent | `FeedbackSubmittedV2`, with the path, the context and the trail, each entry that cannot be used dropped; `FeedbackSubmittedV1` is history |
 | | `submit-support-reply` | an administrator, who is the command's sender | `SupportReplyPostedV3`; `SupportReplyPostedV1` and `V2` are history |
 | | `send-support-reply-email` | the platform (the support email process manager) | `SupportReplyEmailedV1`, or `SupportReplyEmailRejectedV1` (the provider's status only, or "no address") when it cannot go for good; a failure that decided nothing records nothing and pauses the provider for a minute. As for an invitation's, without `MAILGUN_API_KEY` nothing is sent or recorded |
@@ -84,8 +84,9 @@ setting's last change, appends nothing.
 
 **The billing identity** (legal name, registration or VAT number, address lines, country, postal code, state, billing email) is what an
 invoice names: either kind of account may set one and changes it whole; a workspace is created without one.
-**Keys**: an account holds at most one agent key, minted on the account page or claimed by an approved agent, replaced by
-the next; a workspace takes none (its shared key is spec#200 slice 6). **Closing** is for good, for either kind: the key goes
+**Keys**: an account holds up to 10 named agent keys by id, each minted on the account page or claimed by an approved agent,
+each revoked on its own, and a new one replaces nothing; the one key an `ApiKeyGeneratedV1` left is `default`. A workspace takes
+none (its shared key is spec#200 slice 6). **Closing** is for good, for either kind: the keys go
 with it, nothing lands on the stream after it. A workspace closes only with `close-workspace` or its last person leaving,
 never `close-account`.
 

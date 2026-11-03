@@ -235,7 +235,7 @@ public class RegisteringTests
         Onboard();
         Claim();
         Assert.That(RegistrationEvents, Has.Count.EqualTo(2), "a denied registration cannot be approved or claimed");
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty);
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>(), Is.Empty);
     }
 
     [Test]
@@ -246,7 +246,7 @@ public class RegisteringTests
         Approve();
         Claim();
 
-        var key = AccountEvents.OfType<ApiKeyGeneratedV1>().Single();
+        var key = AccountEvents.OfType<ApiKeyGeneratedV2>().Single();
         Assert.Multiple(() =>
         {
             Assert.That(key.Hash, Is.EqualTo(Hash));
@@ -268,7 +268,7 @@ public class RegisteringTests
         Approve();
         Claim();
         Claim();
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Count(), Is.EqualTo(1));
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>().Count(), Is.EqualTo(1));
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>().Count(), Is.EqualTo(1));
     }
 
@@ -282,11 +282,11 @@ public class RegisteringTests
         Approve();
         Claim();
         RegistrationEvents.RemoveAll(e => e is RegistrationClaimedV1);
-        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/revoke-api-key.json", [], RequestedAt.AddMinutes(4)));
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/revoke-api-key.json", new Dictionary<string, dynamic?> { ["KeyId"] = AccountEvents.OfType<ApiKeyGeneratedV2>().Single().KeyId }, RequestedAt.AddMinutes(4)));
         Claim();
 
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Count(), Is.EqualTo(1));
-        Assert.That(AccountEvents.Last(), Is.TypeOf<ApiKeyRevokedV1>());
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>().Count(), Is.EqualTo(1));
+        Assert.That(AccountEvents.Last(), Is.TypeOf<ApiKeyRevokedV2>());
         Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationClaimedV1>(), "the registration still completes");
     }
 
@@ -301,13 +301,13 @@ public class RegisteringTests
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/generate-api-key.json", [], RequestedAt.AddMinutes(10)));
         Claim();
 
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Last().Hash, Is.EqualTo(Hash));
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>().Last().Hash, Is.EqualTo(Hash));
         Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationClaimedV1>());
 
-        // …and it leaves the account's last change where it was, so the page's command redelivered is still a replay.
+        // …and the page's command redelivered is still a replay, by its hash.
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/generate-api-key.json", [], RequestedAt.AddMinutes(10)));
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Count(), Is.EqualTo(2));
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Last().Hash, Is.EqualTo(Hash), "the agent's key stands");
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>().Count(), Is.EqualTo(2));
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>().Last().Hash, Is.EqualTo(Hash), "the agent's key stands");
     }
 
     // A closed account records no key from a claim; the registration still marks itself claimed, so its device code
@@ -321,7 +321,7 @@ public class RegisteringTests
         Approve();
         Claim();
 
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty, "a closed account takes no key");
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>(), Is.Empty, "a closed account takes no key");
         Assert.That(AccountEvents.Last(), Is.TypeOf<AccountClosedV1>());
         Assert.That(RegistrationEvents.Last(), Is.TypeOf<RegistrationClaimedV1>(), "the registration completes with nothing to redeem");
     }
@@ -332,7 +332,7 @@ public class RegisteringTests
         Onboard();
         Request();
         Claim();
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty);
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>(), Is.Empty);
         Assert.That(RegistrationEvents, Has.Count.EqualTo(1));
     }
 
@@ -344,7 +344,7 @@ public class RegisteringTests
         Approve();
         // Approved for one tenant, claimed for another: the registration's own tenant guard refuses, before any account is asked.
         Claim(new Dictionary<string, dynamic?> { ["TenantId"] = "CORR-PORT-002" });
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty);
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>(), Is.Empty);
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>(), Is.Empty);
     }
 
@@ -357,7 +357,7 @@ public class RegisteringTests
         Request();
         Approve();
         Claim(new Dictionary<string, dynamic?> { ["KeyHash"] = "ABCDEF" });
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>(), Is.Empty);
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>(), Is.Empty);
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>(), Is.Empty);
     }
 
@@ -371,7 +371,7 @@ public class RegisteringTests
 
         Onboard();
         Claim();
-        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV1>().Count(), Is.EqualTo(1));
+        Assert.That(AccountEvents.OfType<ApiKeyGeneratedV2>().Count(), Is.EqualTo(1));
         Assert.That(RegistrationEvents.OfType<RegistrationClaimedV1>().Count(), Is.EqualTo(1));
     }
 
