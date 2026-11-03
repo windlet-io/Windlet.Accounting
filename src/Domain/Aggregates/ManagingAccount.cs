@@ -453,16 +453,17 @@ public class ManagingAccount : AggregateBase
     /// hash on THIS account exactly like GenerateApiKey does, labelled with the agent, beside those it holds. Idempotent on the
     /// hash, held now or ever (a key is 256 random bits, so no other claim carries it): a redelivered claim after a crash between
     /// the two saves raises nothing here and lets the registration step complete, even when a revoke landed on the account in
-    /// between. An account at <see cref="MaxKeys"/> raises nothing either: the edge refused before it got here. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
+    /// between. An account at <see cref="MaxKeys"/> raises nothing and answers false, so the registration stays approved rather than complete with no key. The metadata is rebuilt for the account stream ($correlationId and tenant-id = this
     /// tenant): the claim command's own metadata is keyed on the REGISTRATION id, which a projection
     /// must never see as a tenant. No account, a closed one, or a workspace: silent no-op.
     /// </summary>
-    public void RecordRegistrationKey(string keyHash, string keyLabel, IDictionary<string, string> claimMetadata, DateTime utcNow)
+    public bool RecordRegistrationKey(string keyHash, string keyLabel, IDictionary<string, string> claimMetadata, DateTime utcNow)
     {
         Ensure.NotNull(claimMetadata, nameof(claimMetadata));
-        if (!TakesKeys) return;
-        if (!CommandTime.IsSha256Hex(keyHash)) return;
-        if (_keysHeld.Contains(keyHash) || _keys.Count >= MaxKeys) return;
+        if (!TakesKeys) return true;
+        if (!CommandTime.IsSha256Hex(keyHash)) return true;
+        if (_keysHeld.Contains(keyHash)) return true;
+        if (_keys.Count >= MaxKeys) return false;
         var at = CommandTime.AppliesOf(claimMetadata) ?? utcNow;
         var metadata = new Dictionary<string, string>(claimMetadata)
         {
@@ -471,6 +472,7 @@ public class ManagingAccount : AggregateBase
             ["$applies"] = at.ToString("O")
         };
         RaiseEvent(new ApiKeyGeneratedV2(KeyIdOf(keyHash), keyHash, InputText.Sanitise(keyLabel, Registering.AgentLabelMaxLength) ?? string.Empty, metadata));
+        return true;
     }
 
     /// <summary>A command stamped at or before the account's last change is a queue redelivery or an out-of-order replay.</summary>

@@ -129,7 +129,7 @@ public class Registering : AggregateBase
     /// tenant, not yet claimed, with a well-formed SHA-256 hex. The ACCOUNT records the hash first
     /// (idempotent on the hash), THEN this registration is marked claimed — in that order a crash between
     /// the two saves is healed by the redelivery. <paramref name="account"/> is the approver's account,
-    /// loaded by the Worker; null (no such account) leaves the registration approved and is logged there.
+    /// loaded by the Worker; null (no such account), or one already holding the most keys, leaves the registration approved.
     /// Returns true when the claim was accepted (so the Worker knows to save the account too).
     /// </summary>
     public bool Claim(ClaimRegistration cmd, ManagingAccount? account, DateTime utcNow)
@@ -143,7 +143,7 @@ public class Registering : AggregateBase
 
         var label = InputText.Sanitise(cmd.KeyLabel, AgentLabelMaxLength) ?? _agentLabel;
         var now = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
-        account.RecordRegistrationKey(cmd.KeyHash, label, cmd.Metadata, now);
+        if (!account.RecordRegistrationKey(cmd.KeyHash, label, cmd.Metadata, now)) return false;
         RaiseEvent(new RegistrationClaimedV1(cmd.TenantId, label, now, cmd.Metadata));
         return true;
     }

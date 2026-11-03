@@ -327,6 +327,23 @@ public class RegisteringTests
     }
 
     [Test]
+    public void Claim_on_an_account_holding_the_most_keys_records_no_key_and_leaves_the_registration_approved()
+    {
+        Onboard();
+        Request();
+        Approve();
+        for (var i = 0; i < 10; i++)
+            _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/generate-api-key.json", new Dictionary<string, dynamic?> { ["TenantId"] = TenantId, ["Hash"] = $"hash-{i}" }, RequestedAt.AddMinutes(2)));
+        var keysBefore = AccountEvents.Count;
+        var registrationBefore = RegistrationEvents.Count;
+
+        Claim();
+
+        Assert.That(AccountEvents, Has.Count.EqualTo(keysBefore), "no key past the most");
+        Assert.That(RegistrationEvents, Has.Count.EqualTo(registrationBefore), "still approved, never claimed with no key");
+    }
+
+    [Test]
     public void Claim_before_approval_does_nothing()
     {
         Onboard();

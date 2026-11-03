@@ -631,7 +631,8 @@ public class Worker
         var account = TryGet<Domain.Aggregates.ManagingAccount>(command.TenantId);
         if (account is null)
             _logger.LogError("ClaimRegistration for {Registration}: tenant account not found — the key hash cannot be recorded; the registration stays approved", SafeId(registration));
-        registration.Claim(command, account, _options.UtcNow());
+        if (!registration.Claim(command, account, _options.UtcNow()) && account is not null)
+            _logger.LogInformation("ClaimRegistration for {Registration}: no key recorded, and the registration is as it was", SafeId(registration));
         if (account is not null && account.UncommitedEvents().Any())
         {
             _domainRepository.Save(account);

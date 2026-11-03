@@ -10,7 +10,7 @@ public enum AccountKind
 }
 
 /// <summary>
-/// The account as its stream rebuilds it: its id and kind, the email a person's was opened with, at most one API key, the
+/// The account as its stream rebuilds it: its id and kind, the email a person's was opened with, the
 /// billing identity when one is set, and the instant of its last change.
 /// </summary>
 public class AccountIdentity
