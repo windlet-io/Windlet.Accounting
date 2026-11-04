@@ -209,6 +209,9 @@ public class Worker
                 case RecordCashRestored recordRestored:
                     aggregate = OnFunding(recordRestored.Metadata["$correlationId"], a => a.RecordRestored(recordRestored));
                     break;
+                case DrawCash drawCash:
+                    aggregate = OnFunding(drawCash.Metadata["$correlationId"], a => a.Draw(drawCash));
+                    break;
                 case RefundCash refundCash:
                     aggregate = Handle(refundCash);
                     break;

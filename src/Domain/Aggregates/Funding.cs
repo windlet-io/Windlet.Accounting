@@ -24,6 +24,8 @@ public partial class Funding : AggregateBase
     public const long MillionthsPerCent = 10_000;
     /// <summary>A purchase through the provider's payment page: the one kind until automatic top-up.</summary>
     public const string TopUp = "top-up";
+    /// <summary>What an order's metered use draws: the one kind until storage.</summary>
+    public const string Compute = "compute";
 
     private string _id = string.Empty;
     public override string AggregateId => _id;
@@ -31,6 +33,7 @@ public partial class Funding : AggregateBase
     private readonly HashSet<string> _grants = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _bought = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Reversal> _reversals = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _draws = new(StringComparer.Ordinal);
 
     /// <summary>Cash taken back under a Ref: the payment it reverses, how much, and how much of it came back.</summary>
     private sealed record Reversal(string PaymentRef, long Amount, long Restored);
@@ -41,6 +44,7 @@ public partial class Funding : AggregateBase
         RegisterTransition<CashBoughtV1>(Apply);
         RegisterTransition<CashTakenBackV1>(Apply);
         RegisterTransition<CashRestoredV1>(Apply);
+        RegisterTransition<CashDrawnV1>(Apply);
     }
 
     public static Funding Create() => new();
@@ -67,6 +71,12 @@ public partial class Funding : AggregateBase
     {
         _id = evt.Metadata["$correlationId"];
         _reversals[evt.Ref] = _reversals[evt.Ref] with { Restored = evt.Amount };
+    }
+
+    private void Apply(CashDrawnV1 evt)
+    {
+        _id = evt.Metadata["$correlationId"];
+        _draws.Add(evt.Ref);
     }
 
     /// <summary>A payment the provider confirmed, once per PaymentRef, whether the account is still open or not.</summary>
@@ -107,6 +117,20 @@ public partial class Funding : AggregateBase
         var reason = InputText.Sanitise(cmd.Reason, ReasonMaxLength);
         if (reason is null || !_reversals.TryGetValue(cmd.Ref, out var taken) || taken.Restored > 0 || cmd.Amount > taken.Amount) return;
         RaiseEvent(new CashRestoredV1(cmd.Ref, cmd.Amount, reason, cmd.At, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// What an order cost, once per Ref, whether the account is still open or not: it reads no balance and can leave it below zero (spec#203's
+    /// decision 13).
+    /// </summary>
+    public void Draw(DrawCash cmd)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
+        if (!Reference(cmd.Ref) || cmd.Kind != Compute || cmd.Amount is <= 0 or > MaxAmount) return;
+        if (!Currency().IsMatch(cmd.Currency ?? string.Empty) || cmd.At <= DateTime.UnixEpoch || _draws.Contains(cmd.Ref)) return;
+        RaiseEvent(new CashDrawnV1(cmd.Ref, cmd.Kind, cmd.Amount, cmd.Currency!, cmd.At, cmd.Metadata));
     }
 
     /// <summary>

@@ -56,6 +56,13 @@ public class FundingTests
     private void Restored(string reference = "re_1", long amount = 20_000_000, Worker? worker = null) =>
         (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/record-cash-restored.json", new Dictionary<string, dynamic?> { ["Ref"] = reference, ["Amount"] = amount }, GrantedAt));
 
+    private void Drawn(string reference = "ord_1", long amount = 1_250_000, Worker? worker = null, Dictionary<string, dynamic?>? edits = null)
+    {
+        var all = new Dictionary<string, dynamic?> { ["Ref"] = reference, ["Amount"] = amount };
+        foreach (var (k, v) in edits ?? []) all[k] = v;
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/draw-cash.json", all, GrantedAt));
+    }
+
     private sealed class FakePayments : Domain.Services.IPaymentProvider
     {
         public List<Domain.Services.PaymentRefund> Asked { get; } = [];
@@ -194,6 +201,68 @@ public class FundingTests
     }
 
     [Test]
+    public void An_orders_draw_is_one_fact_with_every_field_its_process_manager_the_sender_on_a_stream_it_starts()
+    {
+        Drawn();
+
+        var evt = (CashDrawnV1)_repo.EventStore[Tenant].Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That((evt.Ref, evt.Kind, evt.Amount, evt.Currency, evt.At), Is.EqualTo(("ord_1", "compute", 1_250_000L, "EUR", new DateTime(2026, 11, 1, 9, 58, 0, DateTimeKind.Utc))));
+            Assert.That((evt.Metadata[Sender.IdKey], evt.Metadata[Sender.KindKey]), Is.EqualTo(("system:funding-pm", "system")));
+            Assert.That((evt.Metadata["$correlationId"], evt.Metadata["tenant-id"]), Is.EqualTo((Tenant, Tenant)));
+        });
+    }
+
+    [Test]
+    public void The_same_order_drawn_twice_draws_once_at_whatever_amount_the_second_says()
+    {
+        Drawn();
+        Drawn();
+        Drawn(amount: 1);
+        Drawn("ord_2", 500_000);
+
+        Assert.That(Facts<CashDrawnV1>().Select(e => (e.Ref, e.Amount)), Is.EqualTo(new[] { ("ord_1", 1_250_000L), ("ord_2", 500_000L) }));
+    }
+
+    [Test]
+    public void A_draw_reads_no_balance_and_is_taken_past_what_the_account_holds()
+    {
+        Grant(amount: 1_000_000);
+        Drawn(amount: 1_000_000_000_000);
+
+        Assert.That(Facts<CashDrawnV1>().Single().Amount, Is.EqualTo(1_000_000_000_000));
+    }
+
+    [Test]
+    public void A_draw_is_taken_on_a_closed_account_since_the_order_ran_before_it_closed()
+    {
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual.json"));
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/close-account.json", [], GrantedAt.AddMinutes(-1)));
+
+        Drawn();
+
+        Assert.That(_repo.EventStore[Tenant].Select(e => e.GetType().Name).TakeLast(2), Is.EqualTo(new[] { nameof(AccountClosedV1), nameof(CashDrawnV1) }));
+    }
+
+    [Test]
+    public void Behind_the_schema_the_aggregate_drops_a_draw_it_cannot_take_silently()
+    {
+        var bare = new Worker(_repo, new WorkerOptions { UtcNow = () => GrantedAt }, NullLogger.Instance);
+
+        Drawn("with space", worker: bare);
+        Drawn("two\n", worker: bare);
+        Drawn("ord_2", 0, worker: bare);
+        Drawn("ord_3", -1, worker: bare);
+        Drawn("ord_4", 1_000_000_000_001, worker: bare);
+        Drawn("ord_5", worker: bare, edits: new() { ["Kind"] = "storage" });
+        Drawn("ord_6", worker: bare, edits: new() { ["Currency"] = "eur" });
+        Drawn("ord_7", worker: bare, edits: new() { ["At"] = "1970-01-01T00:00:00Z" });
+
+        Assert.That(_repo.EventStore, Is.Empty);
+    }
+
+    [Test]
     public void Behind_the_schema_the_aggregate_drops_a_money_fact_it_cannot_take_silently()
     {
         var bare = new Worker(_repo, new WorkerOptions { UtcNow = () => GrantedAt }, NullLogger.Instance);
@@ -223,6 +292,10 @@ public class FundingTests
             Assert.That(Assert.Throws<ArgumentException>(() => Bought(edits: new() { ["Kind"] = "gift" }))!.Message, Does.Contain("Kind"));
             Assert.That(Assert.Throws<ArgumentException>(() => TakenBack(amount: 0))!.Message, Does.Contain("Amount"));
             Assert.That(Assert.Throws<ArgumentException>(() => Restored(amount: 0))!.Message, Does.Contain("Amount"));
+            Assert.That(Assert.Throws<ArgumentException>(() => Drawn(amount: 0))!.Message, Does.Contain("Amount"));
+            Assert.That(Assert.Throws<ArgumentException>(() => Drawn("two\n"))!.Message, Does.Contain("Ref"));
+            Assert.That(Assert.Throws<ArgumentException>(() => Drawn(edits: new() { ["Kind"] = "storage" }))!.Message, Does.Contain("Kind"));
+            Assert.That(Assert.Throws<ArgumentException>(() => Drawn(edits: new() { ["Currency"] = "eur" }))!.Message, Does.Contain("Currency"));
         });
         Assert.That(_repo.EventStore, Is.Empty);
     }
@@ -317,11 +390,13 @@ public class FundingTests
         Grant();
         Bought();
         TakenBack();
+        Drawn();
         Bought();
         TakenBack();
+        Drawn();
         Grant();
 
-        Assert.That(_repo.EventStore[Tenant].Select(e => e.GetType().Name), Is.EqualTo(new[] { nameof(CashGrantedV1), nameof(CashBoughtV1), nameof(CashTakenBackV1) }));
+        Assert.That(_repo.EventStore[Tenant].Select(e => e.GetType().Name), Is.EqualTo(new[] { nameof(CashGrantedV1), nameof(CashBoughtV1), nameof(CashTakenBackV1), nameof(CashDrawnV1) }));
     }
 
     [TestCase(20_000_000, 5000L, 6000L, ExpectedResult = 2400L)]

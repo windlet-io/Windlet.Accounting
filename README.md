@@ -59,6 +59,7 @@ KurrentDB
 | `ConfiguringPlatform` (the platform's id, `platform-001`) | `set-platform-setting` | an administrator, or their agent | `PlatformSettingSetV1` |
 | `Funding` (the id of the tenant that spends the cash, a person's or a workspace's) | `grant-cash` | an administrator, or their agent | `CashGrantedV1`, once per `GrantId`, in whole millionths of the menu's currency |
 | | `record-cash-bought` | the platform (the edge's webhook) | `CashBoughtV1`, once per `PaymentRef`, the amount before tax |
+| | `draw-cash` | the platform (funding-pm, from an order's `RunMeteredV1`) | `CashDrawnV1`, once per `Ref`, the order's metered amount |
 | | `record-cash-taken-back` | the platform (the edge's webhook) | `CashTakenBackV1`, once per `Ref`, a refund or a dispute's withdrawal; it can leave the balance below zero |
 | | `record-cash-restored` | the platform (the edge's webhook) | `CashRestoredV1`, once for a `Ref` taken back, for no more than was taken |
 | | `refund-cash` | an administrator, or their agent | nothing: it asks the payment provider through the seam (`IPaymentProvider`), and the provider's webhook brings the fact. Only with `PAYMENTS_API_KEY`; without it, or for a payment it does not hold, more than is left, less than a whole cent or a refund id already on the payment, nothing is asked |
