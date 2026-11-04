@@ -51,7 +51,7 @@ KurrentDB
 | | `remove-member`, `hand-over-workspace` | the owner, on the workspace's route | `MemberRemovedV1`, `WorkspaceHandedOverV1` |
 | | `leave-workspace` | a member, on the workspace's route; the owner only alone | `MemberLeftV1`, or `WorkspaceClosedV1` and `AccountClosedV1` for the last one out |
 | | `close-workspace` | the owner, on the workspace's route | `WorkspaceClosedV1`, `AccountClosedV1` on the account |
-| `Registering` (the registration id, the agent's device code) | `request-registration`, `claim-registration` | the platform's device and token endpoints | `RegistrationRequestedV1`, `RegistrationClaimedV1` (and `ApiKeyGeneratedV1` on the account) |
+| `Registering` (the registration id, the agent's device code) | `request-registration`, `claim-registration` | the platform's device and token endpoints | `RegistrationRequestedV1`, `RegistrationClaimedV1` (and `ApiKeyGeneratedV2` on the account) |
 | | `approve-registration`, `deny-registration` | the person, signed in | `RegistrationApprovedV1`, `RegistrationDeniedV1` |
 | `AdminRegistering` (the registration id) | `request-admin-registration`, `claim-admin-registration` | the platform's admin endpoints | `AdminRegistrationRequestedV1`, `AdminRegistrationClaimedV1` |
 | | `approve-admin-registration`, `deny-admin-registration` | an administrator, signed in | `AdminRegistrationApprovedV1`, `AdminRegistrationDeniedV1` |
@@ -67,7 +67,7 @@ Each command's schema is under `src/Adapter/Schemas/<command>/1.0/schema.json`, 
 `x-scope` (`platform`, `tenant`, `admin`) and `x-sender` are the edge's gates, and the Worker refuses a payload the schema
 does not allow before any mapper sees it. A command's `time` is its `$applies`: the account keeps the instant of its last
 change, and a command stamped at or before it is a redelivery or an out-of-order replay and changes nothing. The one
-exception is an agent's claim through an approved registration: it records its key whenever it comes, once per key (a
+exception is an agent's claim through an approved registration: it records its key whenever it comes, once per key, unless the account already holds 10, when it records nothing and the registration stays approved (a
 hash the account has held is never recorded again), and never moves that instant back.
 
 **An account's cash** (spec#203) is its own stream on the tenant's id, beside `ManagingAccount` under the same id: that stream
