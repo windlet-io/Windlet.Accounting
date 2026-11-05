@@ -39,7 +39,7 @@ public class ConfiguringPlatformTests
         _repo.EventStore.TryGetValue(PlatformId, out var e) ? e.Cast<PlatformSettingSetV1>().ToList() : [];
 
     [Test]
-    public void A_value_as_long_as_a_list_of_sites_is_recorded_and_the_schema_refuses_a_longer_one()
+    public void A_value_as_long_as_the_menus_offers_may_be_is_recorded_and_the_schema_refuses_a_longer_one()
     {
         var longest = new string('a', ConfiguringPlatform.ValueMaxLength);
         Set(longest);

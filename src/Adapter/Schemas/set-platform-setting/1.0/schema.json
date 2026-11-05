@@ -6,7 +6,7 @@
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The platform's id." },
     "Name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+(?!\\n)$", "maxLength": 64, "description": "The setting's name, as get-platform-settings lists it." },
-    "Value": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 4096, "description": "The setting's value as text: an integer as its digits, or a list as the edge wrote it." }
+    "Value": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 65536, "description": "The setting's value as text: an integer as its digits, or a list as the edge wrote it, the menu's offers and filters as their JSON (spec#257)." }
   },
   "required": ["CorrelationId", "Name", "Value"],
   "additionalProperties": false,
