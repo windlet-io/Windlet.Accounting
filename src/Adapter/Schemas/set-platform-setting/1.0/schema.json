@@ -15,6 +15,6 @@
   "impact": {
     "categories": ["configuration"],
     "confirmation": "required",
-    "warning": "The value holds for every account from the moment it is set."
+    "warning": "The value holds from the moment it is set for every account but one that holds its own."
   }
 }
