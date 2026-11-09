@@ -24,5 +24,5 @@ run it is [`README.md`](README.md). In short:
   `appsettings.Development.json`; a key is a hash on the stream, never the key; a registration id never reaches a log.
   No release and no version bump unasked.
 - Windlet bills by usage, from the market's events: no plan, licence or subscription comes back onto an account. A
-  workspace's people are on `Collaborating`, beside its `ManagingAccount` under the same id; it takes no key yet. Its roles
-  and its shared key follow spec#200's slices, never a guess.
+  workspace's people are on `Collaborating`, beside its `ManagingAccount` under the same id; it takes no key yet. Its roles are owner, admin and member, the admin role set by
+  `set-member-role` (spec#292); custom roles and its shared key follow spec#200's slices, never a guess.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SetMemberRole",
-  "description": "Sets a member's role in THIS workspace: admin or member. Only the workspace's OWNER sends it, on the WORKSPACE's route. Takes effect on the member's next request, and on their agents' keys. Refused: the owner's own role, which changes only by hand-over-workspace; your own role; a person not in the workspace. Produces: MemberRoleSetV1.",
+  "description": "Sets a member's role in THIS workspace: admin or member. Only the workspace's OWNER, or their agent's key, sends it, on the WORKSPACE's route. It holds from the member's next request, and for their agents' keys. list-workspace-roles says what each role may do. Refused: the owner's own role, which changes only by hand-over-workspace; your own role; a person not in the workspace; the role they hold already. Produces: MemberRoleSetV1.",
   "type": "object",
   "properties": {
     "CorrelationId": {
@@ -32,7 +32,7 @@
         "admin",
         "member"
       ],
-      "description": "The role they hold from now: admin or member. list-workspace-roles says what each one may do."
+      "description": "The role they hold from now: admin or member."
     },
     "SetBy": {
       "type": [
@@ -50,5 +50,14 @@
   ],
   "additionalProperties": false,
   "x-source": "accounting",
-  "x-scope": "tenant"
+  "x-scope": "tenant",
+  "x-workspace": "workspace",
+  "x-permission": "MemberRolesEdit",
+  "impact": {
+    "categories": [
+      "access"
+    ],
+    "confirmation": "recommended",
+    "warning": "An admin, and their agents' keys, can bring machines onto this workspace and retire them."
+  }
 }
