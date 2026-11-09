@@ -48,7 +48,7 @@ KurrentDB
 | | `invite-member`, `cancel-invitation` | any member, on the workspace's route | `MemberInvitedV1` (with `Role`, always `member` until the roles come; waits 14 days), `InvitationCancelledV1` |
 | | `send-invitation-email` | the platform (the invitation process manager) | `InvitationEmailedV1`, or `InvitationEmailRejectedV1` (the provider's status only) when the address is refused for good; a failure that decided nothing records nothing and pauses the provider for a minute. Mailgun, only with `MAILGUN_API_KEY`: without it nothing is sent or recorded, and the next alignment tries again |
 | | `accept-invitation`, `decline-invitation` | the account holding the invited email, on its own route | `MemberJoinedV1` (with `Role`), `InvitationDeclinedV1` |
-| | `remove-member`, `hand-over-workspace` | the owner, on the workspace's route | `MemberRemovedV1`, `WorkspaceHandedOverV1` |
+| | `remove-member`, `hand-over-workspace`, `set-member-role` | the owner, on the workspace's route | `MemberRemovedV1`, `WorkspaceHandedOverV1`, `MemberRoleSetV1` |
 | | `leave-workspace` | a member, on the workspace's route; the owner only alone | `MemberLeftV1`, or `WorkspaceClosedV1` and `AccountClosedV1` for the last one out |
 | | `close-workspace` | the owner, on the workspace's route | `WorkspaceClosedV1`, `AccountClosedV1` on the account |
 | `Registering` (the registration id, the agent's device code) | `request-registration`, `claim-registration` | the platform's device and token endpoints | `RegistrationRequestedV1`, `RegistrationClaimedV1` (and `ApiKeyGeneratedV2` on the account) |

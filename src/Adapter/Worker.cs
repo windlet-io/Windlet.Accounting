@@ -131,6 +131,9 @@ public class Worker
                 case HandOverWorkspace handOverWorkspace:
                     aggregate = OnPeople(handOverWorkspace, (a, now) => a.HandOver(handOverWorkspace, now));
                     break;
+                case SetMemberRole setMemberRole:
+                    aggregate = OnPeople(setMemberRole, (a, now) => a.SetRole(setMemberRole, now));
+                    break;
                 case CloseWorkspace closeWorkspace:
                     aggregate = Handle(closeWorkspace);
                     break;

@@ -10,7 +10,7 @@ namespace Domain.Aggregates;
 /// workspace id, which is also the id of the workspace's own ACCOUNT (a ManagingAccount onboarded as a workspace): what the
 /// workspace holds lives there, the people live here. The owner is the person who created it, or the member they handed it
 /// to. Any member invites; an invitation names an email and is accepted by the account that has that email; only the owner
-/// removes a member, hands it over or closes the workspace; the owner leaves only alone, which closes it. Who acted is always
+/// removes a member, sets a member's role, hands it over or closes the workspace; the owner leaves only alone, which closes it. Who acted is always
 /// the caller (the edge writes it from the credential).
 /// Every guard is a silent no-op, as in every aggregate here: the edge says no in words first.
 /// </summary>
@@ -29,6 +29,10 @@ public class Collaborating : AggregateBase
     /// <summary>When each person now in it joined, and when its owner became one: a command stamped no later speaks of an earlier time, so it is a redelivery.</summary>
     private readonly Dictionary<string, DateTime> _joinedAt = new(StringComparer.Ordinal);
     private DateTime _ownerSince;
+    /// <summary>The role of each person given one by the owner; anyone else in it, the owner apart, is a member.</summary>
+    private readonly Dictionary<string, string> _roles = new(StringComparer.Ordinal);
+    /// <summary>When each person's role last changed: a command older than that is a redelivery of one replaced since.</summary>
+    private readonly Dictionary<string, DateTime> _roleSetAt = new(StringComparer.Ordinal);
     /// <summary>The invitations whose email went out or was refused for good: neither is sent again.</summary>
     private readonly HashSet<string> _emailed = new(StringComparer.OrdinalIgnoreCase);
     private bool Exists => _id.Length > 0;
@@ -44,6 +48,7 @@ public class Collaborating : AggregateBase
         RegisterTransition<MemberLeftV1>(Apply);
         RegisterTransition<WorkspaceClosedV1>(Apply);
         RegisterTransition<WorkspaceHandedOverV1>(Apply);
+        RegisterTransition<MemberRoleSetV1>(Apply);
         RegisterTransition<InvitationEmailedV1>(Apply);
         RegisterTransition<InvitationEmailRejectedV1>(Apply);
     }
@@ -75,8 +80,21 @@ public class Collaborating : AggregateBase
 
     private void Apply(InvitationDeclinedV1 evt) => _invitations.Remove(evt.InvitationId);
     private void Apply(InvitationCancelledV1 evt) => _invitations.Remove(evt.InvitationId);
-    private void Apply(MemberRemovedV1 evt) => _members.Remove(evt.MemberId);
-    private void Apply(MemberLeftV1 evt) => _members.Remove(evt.MemberId);
+    private void Apply(MemberRemovedV1 evt) => Gone(evt.MemberId);
+    private void Apply(MemberLeftV1 evt) => Gone(evt.MemberId);
+
+    private void Gone(string member)
+    {
+        _members.Remove(member);
+        _roles.Remove(member);
+    }
+
+    private void Apply(MemberRoleSetV1 evt)
+    {
+        _roles[evt.MemberId] = evt.RoleId;
+        _roleSetAt[evt.MemberId] = evt.SetAt;
+    }
+
     private void Apply(WorkspaceClosedV1 evt) => _closed = true;
     private void Apply(InvitationEmailedV1 evt) => _emailed.Add(evt.InvitationId);
     private void Apply(InvitationEmailRejectedV1 evt) => _emailed.Add(evt.InvitationId);
@@ -84,6 +102,8 @@ public class Collaborating : AggregateBase
     {
         _ownerId = evt.ToOwnerId;
         _ownerSince = evt.HandedOverAt;
+        _roles.Remove(evt.FromOwnerId);
+        _roles.Remove(evt.ToOwnerId);
     }
 
     /// <summary>
@@ -212,6 +232,27 @@ public class Collaborating : AggregateBase
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (at <= _ownerSince || at <= _joinedAt[to]) return;
         RaiseEvent(new WorkspaceHandedOverV1(_ownerId, to, at, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// The owner sets a member's role. Nothing is raised for: a closed workspace, a sender who is not the owner, the owner's own role, someone
+    /// not in it, a role <see cref="Workspaces.IsAssignable"/> refuses, the role they hold. One stamped no later than they joined or
+    /// the owner became owner, or older than the last change of their role, is a redelivery of one from before.
+    /// </summary>
+    public void SetRole(SetMemberRole cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Workspaces.Person(cmd.SetBy) != _ownerId) return;
+        if (Workspaces.Person(cmd.MemberId) is not { } member || member == _ownerId || !_members.ContainsKey(member)) return;
+        if (!Workspaces.IsAssignable(cmd.RoleId)) return;
+        var held = _roles.GetValueOrDefault(member, Workspaces.MemberRole);
+        if (held == cmd.RoleId) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at <= _ownerSince || at <= _joinedAt[member]) return;
+        if (_roleSetAt.TryGetValue(member, out var latest) && at < latest) return;
+        RaiseEvent(new MemberRoleSetV1(member, cmd.RoleId, held, _ownerId, at, cmd.Metadata));
     }
 
     /// <summary>Only the owner closes, once; nobody works in it afterwards. The Worker closes the workspace's account in the same act.</summary>

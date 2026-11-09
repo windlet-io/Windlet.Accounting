@@ -40,6 +40,140 @@ public class WorkspaceTests
     private List<Evento.Event> Events => _repo.EventStore.TryGetValue(Workspace, out var e) ? e : [];
     private List<T> Of<T>() => Events.OfType<T>().ToList();
 
+    // ── A member's role (spec#292, Remundo's roles) ──
+
+    private static Dictionary<string, dynamic?> Role(string role) => new() { ["RoleId"] = role };
+
+    [Test]
+    public void The_owner_makes_a_member_an_admin_and_takes_it_back()
+    {
+        var first = Created.AddHours(2);
+        Create();
+        Invite();
+        Accept();
+
+        Send("set-member-role", first);
+        Send("set-member-role", first.AddHours(1), Role("member"));
+
+        var set = Of<MemberRoleSetV1>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(set.Select(s => (s.MemberId, s.RoleId, s.PreviousRoleId, s.SetBy, s.SetAt)), Is.EqualTo(new[]
+            {
+                (Maria, "admin", "member", Owner, first),
+                (Maria, "member", "admin", Owner, first.AddHours(1))
+            }));
+            Assert.That(set[0].Metadata["$correlationId"], Is.EqualTo(Workspace));
+        });
+    }
+
+    [Test]
+    public void A_role_redelivered_after_a_later_change_brings_nothing_back()
+    {
+        var first = Created.AddHours(2);
+        Create();
+        Invite();
+        Accept();
+        Send("set-member-role", first);
+        Send("set-member-role", first.AddHours(1), Role("member"));
+
+        Send("set-member-role", first);
+
+        Assert.That(Of<MemberRoleSetV1>(), Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void The_role_they_hold_records_nothing()
+    {
+        Create();
+        Invite();
+        Accept();
+
+        Send("set-member-role", Created.AddHours(2), Role("member"));
+
+        Assert.That(Of<MemberRoleSetV1>(), Is.Empty);
+    }
+
+    [Test]
+    public void Only_the_owner_sets_a_role_and_never_their_own_nor_someone_not_in_it()
+    {
+        var at = Created.AddHours(2);
+        Create();
+        Invite();
+
+        Send("set-member-role", at);
+        Assert.That(Of<MemberRoleSetV1>(), Is.Empty, "invited is not in it yet");
+
+        Accept();
+        Send("set-member-role", at, new Dictionary<string, dynamic?> { ["SetBy"] = Maria });
+        Send("set-member-role", at, new Dictionary<string, dynamic?> { ["MemberId"] = Owner });
+
+        Assert.That(Of<MemberRoleSetV1>(), Is.Empty);
+    }
+
+    [Test]
+    public void The_owner_role_is_given_only_by_handing_over()
+    {
+        Create();
+        Invite();
+        Accept();
+
+        var worker = Bare();
+        worker.Process(Helpers.BuildCloudRequest("./PayloadSamples/set-member-role.json", Role("owner"), Created.AddHours(2)));
+
+        Assert.That(Of<MemberRoleSetV1>(), Is.Empty);
+    }
+
+    [Test]
+    public void A_handover_ends_the_admin_role_of_the_new_owner_and_a_later_member_role_starts_from_member()
+    {
+        var handed = Created.AddHours(3);
+        Create();
+        Invite();
+        Accept();
+        Send("set-member-role", Created.AddHours(2));
+        Send("hand-over-workspace", handed);
+
+        Send("set-member-role", handed.AddHours(1), new Dictionary<string, dynamic?> { ["MemberId"] = Owner, ["SetBy"] = Maria });
+
+        Assert.That(Of<MemberRoleSetV1>().Last().PreviousRoleId, Is.EqualTo("member"), "the former owner is a member from the handover");
+    }
+
+    [Test]
+    public void Someone_who_left_and_came_back_is_a_member_again()
+    {
+        const string second = "a1b2c3d4-0000-4000-8000-000000000002";
+        var removal = Created.AddHours(3);
+        Create();
+        Invite();
+        Accept();
+        Send("set-member-role", Created.AddHours(2));
+        Send("remove-member", removal);
+        Invite(removal.AddHours(1), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+        Accept(removal.AddHours(2), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+
+        Send("set-member-role", removal.AddHours(3));
+
+        Assert.That(Of<MemberRoleSetV1>().Last().PreviousRoleId, Is.EqualTo("member"));
+    }
+
+    [Test]
+    public void A_role_from_before_they_came_back_or_before_a_new_owner_changes_nothing()
+    {
+        const string second = "a1b2c3d4-0000-4000-8000-000000000002";
+        var removal = Created.AddHours(2);
+        Create();
+        Invite();
+        Accept();
+        Send("remove-member", removal);
+        Invite(removal.AddHours(1), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+        Accept(removal.AddHours(2), new Dictionary<string, dynamic?> { ["InvitationId"] = second });
+
+        Send("set-member-role", removal.AddHours(1));
+
+        Assert.That(Of<MemberRoleSetV1>(), Is.Empty);
+    }
+
     // ── A redelivery from before a later act changes nothing ──
 
     [Test]
