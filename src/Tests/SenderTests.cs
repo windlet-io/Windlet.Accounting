@@ -38,6 +38,20 @@ public class SenderTests
     }
 
     [Test]
+    public void An_agents_command_records_the_key_it_was_sent_with_and_a_key_on_another_sender_is_refused()
+    {
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual.json",
+            new Dictionary<string, dynamic?> { ["SenderId"] = "CORR-PORT-001", ["SenderKind"] = "agent", ["SenderKey"] = "k-2", ["SenderKeyLabel"] = "ci runner" }, At));
+        Assert.That(Events.Select(e => (e.Metadata[Sender.KeyKey], e.Metadata[Sender.KeyLabelKey])), Is.All.EqualTo(("k-2", "ci runner")), "spec#311");
+
+        var before = Events.Count;
+        var refused = Assert.Throws<ArgumentException>(() => _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/generate-api-key.json",
+            new Dictionary<string, dynamic?> { ["SenderId"] = "CORR-PORT-001", ["SenderKind"] = "person", ["SenderKey"] = "k-2", ["SenderKeyLabel"] = "ci runner" }, At.AddMinutes(1))))!;
+        Assert.That(refused.Message, Does.Contain("SenderKey"));
+        Assert.That(Events, Has.Count.EqualTo(before));
+    }
+
+    [Test]
     public void A_command_that_names_no_sender_records_none()
     {
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual.json", [], At));
