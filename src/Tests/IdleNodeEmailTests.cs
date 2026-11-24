@@ -77,7 +77,7 @@ public class IdleNodeEmailTests
         Assert.That(mail.Text, Does.Contain("its provider charges for it until the machine is deleted").And.Contain("ask your agent").And.Contain("https://windlet.test/accounts"));
         Assert.That(mail.Html, Does.Contain("<strong>lab-a</strong>").And.Contain("Acme Robotics"));
         var told = Of<IdleNodeEmailedV1>();
-        Assert.That(told.Select(e => (e.Node, e.Since, e.MemberId)), Is.EquivalentTo(new[] { ("lab-a", Since, Owner), ("lab-a", Since, Maria) }), "one fact a person, naming who by their id, never their address");
+        Assert.That(told.Select(e => (e.Node, e.Since, e.MemberId, e.StillOwed)), Is.EqualTo(new[] { ("lab-a", Since, Owner, 1), ("lab-a", Since, Maria, 0) }), "one fact a person, naming who by their id, never their address, and how many still wait");
         Assert.That(told.All(e => e.Metadata["$correlationId"] == Workspace), Is.True);
     }
 
@@ -106,11 +106,38 @@ public class IdleNodeEmailTests
         _mail.Next = EmailDeliveryResult.Rejected(400, "to parameter is not a valid address");
         Idle(at: Created.AddHours(4));
         var refused = Of<IdleNodeEmailRejectedV1>().Single();
-        Assert.That((refused.Node, refused.Since, refused.MemberId, refused.Reason), Is.EqualTo(("lab-a", Since, Owner, "HTTP 400")), "the provider's status only, never its text");
+        Assert.That((refused.Node, refused.Since, refused.MemberId, refused.StillOwed, refused.Reason), Is.EqualTo(("lab-a", Since, Owner, 0, "HTTP 400")), "the provider's status only, never its text");
 
         _mail.Next = EmailDeliveryResult.Sent(200);
         Idle(at: Created.AddHours(5));
         Assert.That((_mail.Sent.Count, Of<IdleNodeEmailedV1>().Count), Is.EqualTo((2, 0)), "refused for good: not sent again for that stretch");
+    }
+
+    private sealed class FailingAfterTheFirst : IEmailDelivery
+    {
+        public List<EmailMessage> Sent { get; } = [];
+        public bool Failing { get; set; } = true;
+        public EmailDeliveryResult Send(EmailMessage message)
+        {
+            Sent.Add(message);
+            return Failing && Sent.Count > 1 ? EmailDeliveryResult.Transient(503, "busy") : EmailDeliveryResult.Sent(200);
+        }
+    }
+
+    [Test]
+    public void One_person_emailed_and_another_not_yet_says_one_still_waits_and_the_next_ask_emails_only_them()
+    {
+        var mail = new FailingAfterTheFirst();
+        _sut = new Worker(_repo, new WorkerOptions { UtcNow = () => _now, Email = mail, SiteUrl = "https://windlet.test" }, NullLogger.Instance, SchemaCatalogue.FromDirectory());
+        WorkspaceWithAnAdminAndAMember();
+        Idle();
+        Assert.That(Of<IdleNodeEmailedV1>().Select(e => (e.MemberId, e.StillOwed)), Is.EqualTo(new[] { (Owner, 1) }), "the provider decided nothing for the admin: the record says one still waits, so the stretch is asked again");
+
+        _now = _now.AddMinutes(10);
+        mail.Failing = false;
+        Idle(at: Created.AddHours(3).AddMinutes(10));
+        Assert.That(mail.Sent.Select(m => m.To), Is.EqualTo(new[] { "owner@example.com", "maria@example.com", "maria@example.com" }), "asked again: the owner is not emailed twice");
+        Assert.That(Of<IdleNodeEmailedV1>().Select(e => (e.MemberId, e.StillOwed)), Is.EqualTo(new[] { (Owner, 1), (Maria, 0) }));
     }
 
     [Test]
@@ -124,7 +151,7 @@ public class IdleNodeEmailTests
         Assert.That(mail.To, Is.EqualTo("ada@example.com"));
         Assert.That(mail.Text, Does.Contain("The node lab-a in your account has been open with nothing to run since"));
         var told = Of<IdleNodeEmailedV1>(Person).Single();
-        Assert.That((told.Node, told.Since, told.MemberId), Is.EqualTo(("lab-a", Since, Person)));
+        Assert.That((told.Node, told.Since, told.MemberId, told.StillOwed), Is.EqualTo(("lab-a", Since, Person, 0)));
     }
 
     [Test]

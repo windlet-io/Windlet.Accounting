@@ -292,13 +292,16 @@ public class Collaborating : AggregateBase
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
         if (!Exists || _closed || !IdleNodeEmails.Tellable(cmd, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow)) return [];
-        return _members
-            .Where(m => m.Key == _ownerId || (_roles.TryGetValue(m.Key, out var role) && role == Workspaces.AdminRole))
-            .Where(m => m.Value.Length > 0 && !_idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, m.Key)))
+        return IdleOwed(cmd)
             .OrderBy(m => m.Key, StringComparer.Ordinal)
             .Select(m => (m.Key, IdleNodeEmails.Compose(m.Value, cmd.Node, _name, cmd.Since, siteUrl)))
             .ToList();
     }
+
+    /// <summary>The people owed a stretch's email with nothing recorded of it yet: the owner and the admins who have an address.</summary>
+    private IEnumerable<KeyValuePair<string, string>> IdleOwed(SendIdleNodeEmail cmd) => _members
+        .Where(m => m.Key == _ownerId || (_roles.TryGetValue(m.Key, out var role) && role == Workspaces.AdminRole))
+        .Where(m => m.Value.Length > 0 && !_idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, m.Key)));
 
     /// <summary>What came of one person's email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>
     public void RecordIdleNodeEmail(SendIdleNodeEmail cmd, string memberId, EmailDeliveryResult result, DateTime utcNow)
@@ -308,8 +311,10 @@ public class Collaborating : AggregateBase
         if (!Exists || !_members.ContainsKey(memberId) || _idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, memberId))) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         var since = cmd.Since.ToUniversalTime();
-        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new IdleNodeEmailedV1(cmd.Node, since, memberId, at, cmd.Metadata));
-        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new IdleNodeEmailRejectedV1(cmd.Node, since, memberId, $"HTTP {result.StatusCode}", at, cmd.Metadata));
+        // Who else still waits, so that whoever asked (the market's process manager) knows whether to ask again.
+        var stillOwed = IdleOwed(cmd).Count(m => m.Key != memberId);
+        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new IdleNodeEmailedV1(cmd.Node, since, memberId, stillOwed, at, cmd.Metadata));
+        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new IdleNodeEmailRejectedV1(cmd.Node, since, memberId, stillOwed, $"HTTP {result.StatusCode}", at, cmd.Metadata));
     }
 
     /// <summary>What came of the email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>

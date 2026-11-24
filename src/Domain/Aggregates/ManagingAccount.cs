@@ -388,8 +388,8 @@ public class ManagingAccount : AggregateBase
         if (_identity == null || _idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, AggregateId))) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         var since = cmd.Since.ToUniversalTime();
-        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new IdleNodeEmailedV1(cmd.Node, since, AggregateId, at, cmd.Metadata));
-        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new IdleNodeEmailRejectedV1(cmd.Node, since, AggregateId, $"HTTP {result.StatusCode}", at, cmd.Metadata));
+        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new IdleNodeEmailedV1(cmd.Node, since, AggregateId, 0, at, cmd.Metadata));
+        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new IdleNodeEmailRejectedV1(cmd.Node, since, AggregateId, 0, $"HTTP {result.StatusCode}", at, cmd.Metadata));
     }
 
     /// <summary>What came of the email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>

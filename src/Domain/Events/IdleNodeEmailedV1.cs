@@ -3,11 +3,12 @@ namespace Domain.Events;
 /// <summary>The mail provider accepted, for one of the account's people, the email that says a node sits idle since then (spec#333).</summary>
 public class IdleNodeEmailedV1 : Evento.Event
 {
-    public IdleNodeEmailedV1(string node, DateTime since, string memberId, DateTime emailedAt, IDictionary<string, string> metadata)
+    public IdleNodeEmailedV1(string node, DateTime since, string memberId, int stillOwed, DateTime emailedAt, IDictionary<string, string> metadata)
     {
         Node = node;
         Since = since;
         MemberId = memberId;
+        StillOwed = stillOwed;
         EmailedAt = emailedAt;
         Metadata = metadata;
     }
@@ -17,6 +18,8 @@ public class IdleNodeEmailedV1 : Evento.Event
     public DateTime Since { get; }
     /// <summary>Who was emailed: the person's account id, never their address.</summary>
     public string MemberId { get; }
+    /// <summary>How many more of the account's people are owed this stretch's email with nothing recorded yet: at 0 the stretch is settled, and nobody asks again.</summary>
+    public int StillOwed { get; }
     public DateTime EmailedAt { get; }
     public IDictionary<string, string> Metadata { get; }
 }
