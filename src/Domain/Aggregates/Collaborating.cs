@@ -35,6 +35,8 @@ public class Collaborating : AggregateBase
     private readonly Dictionary<string, DateTime> _roleSetAt = new(StringComparer.Ordinal);
     /// <summary>The invitations whose email went out or was refused for good: neither is sent again.</summary>
     private readonly HashSet<string> _emailed = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The idle stretches each person was emailed of, or refused for good (<see cref="IdleNodeEmails.KeyOf"/>): neither is sent again.</summary>
+    private readonly HashSet<string> _idleMailed = new(StringComparer.Ordinal);
     private bool Exists => _id.Length > 0;
 
     public Collaborating()
@@ -51,6 +53,8 @@ public class Collaborating : AggregateBase
         RegisterTransition<MemberRoleSetV1>(Apply);
         RegisterTransition<InvitationEmailedV1>(Apply);
         RegisterTransition<InvitationEmailRejectedV1>(Apply);
+        RegisterTransition<IdleNodeEmailedV1>(evt => _idleMailed.Add(IdleNodeEmails.KeyOf(evt.Node, evt.Since, evt.MemberId)));
+        RegisterTransition<IdleNodeEmailRejectedV1>(evt => _idleMailed.Add(IdleNodeEmails.KeyOf(evt.Node, evt.Since, evt.MemberId)));
     }
 
     public static Collaborating Create() => new();
@@ -275,6 +279,37 @@ public class Collaborating : AggregateBase
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
         if (!Due(cmd, utcNow, out var invitation)) return null;
         return InvitationEmails.Compose(invitation.Email, _name, invitation.InvitedByEmail, invitation.ExpiresAt, siteUrl);
+    }
+
+    /// <summary>
+    /// The emails an idle node is due (spec#333): one to the owner and one to each admin, the people who bring its machines on and take
+    /// them off, at the address each joined with, but for one already emailed or refused for this stretch or with no address. The
+    /// Worker sends each, this aggregate does no I/O, and hands what came of it to <see cref="RecordIdleNodeEmail"/>. A workspace
+    /// closed, or a command that names no node or a stretch that has not begun: none.
+    /// </summary>
+    public IReadOnlyList<(string MemberId, EmailMessage Message)> IdleNodeEmailsFor(SendIdleNodeEmail cmd, string siteUrl, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed || !IdleNodeEmails.Tellable(cmd, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow)) return [];
+        return _members
+            .Where(m => m.Key == _ownerId || (_roles.TryGetValue(m.Key, out var role) && role == Workspaces.AdminRole))
+            .Where(m => m.Value.Length > 0 && !_idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, m.Key)))
+            .OrderBy(m => m.Key, StringComparer.Ordinal)
+            .Select(m => (m.Key, IdleNodeEmails.Compose(m.Value, cmd.Node, _name, cmd.Since, siteUrl)))
+            .ToList();
+    }
+
+    /// <summary>What came of one person's email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>
+    public void RecordIdleNodeEmail(SendIdleNodeEmail cmd, string memberId, EmailDeliveryResult result, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(result, nameof(result));
+        if (!Exists || !_members.ContainsKey(memberId) || _idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, memberId))) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        var since = cmd.Since.ToUniversalTime();
+        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new IdleNodeEmailedV1(cmd.Node, since, memberId, at, cmd.Metadata));
+        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new IdleNodeEmailRejectedV1(cmd.Node, since, memberId, $"HTTP {result.StatusCode}", at, cmd.Metadata));
     }
 
     /// <summary>What came of the email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>

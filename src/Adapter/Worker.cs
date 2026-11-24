@@ -152,6 +152,9 @@ public class Worker
                 case SendSupportReplyEmail sendSupportReplyEmail:
                     aggregate = Handle(sendSupportReplyEmail);
                     break;
+                case SendIdleNodeEmail sendIdleNodeEmail:
+                    aggregate = Handle(sendIdleNodeEmail);
+                    break;
                 case RequestRegistration requestRegistration:
                     aggregate = Handle(requestRegistration);
                     break;
@@ -530,6 +533,42 @@ public class Worker
         return people;
     }
 
+    /// <summary>
+    /// The people of the node's account are emailed that it sits idle (spec#333): a workspace's owner and admins, whom its people's
+    /// aggregate knows, or the person of a person's own account. Each email is sent and what came of it recorded on the aggregate
+    /// that knows the person, so one already sent is never sent again.
+    /// </summary>
+    private const string IdleNotAskedAgain = "an idle stretch is asked once, so this one is emailed to nobody";
+
+    private IAggregate? Handle(SendIdleNodeEmail command)
+    {
+        var id = command.Metadata["$correlationId"];
+        var now = _options.UtcNow();
+        var people = TryGet<Domain.Aggregates.Collaborating>(id);
+        if (people is not null)
+        {
+            var due = people.IdleNodeEmailsFor(command, _options.SiteUrl, now);
+            if (due.Count == 0) _logger.LogInformation("SendIdleNodeEmail: no email due in this workspace (already sent or refused, nobody with an address, or it is closed)");
+            foreach (var (memberId, message) in due)
+                SendEmail(nameof(SendIdleNodeEmail), message, now, result => people.RecordIdleNodeEmail(command, memberId, result, now), IdleNotAskedAgain);
+            return people;
+        }
+        var account = TryGet<Domain.Aggregates.ManagingAccount>(id);
+        if (account is null)
+        {
+            _logger.LogInformation("SendIdleNodeEmail for an unknown account — ignored");
+            return NoOp();
+        }
+        var own = account.IdleNodeEmailFor(command, _options.SiteUrl, now);
+        if (own is null)
+        {
+            _logger.LogInformation("SendIdleNodeEmail: no email due on this account (already sent or refused, no address, closed, or not a person's)");
+            return account;
+        }
+        SendEmail(nameof(SendIdleNodeEmail), own, now, result => account.RecordIdleNodeEmail(command, result, now), IdleNotAskedAgain);
+        return account;
+    }
+
     private IAggregate? Handle(SendSupportReplyEmail command)
     {
         var account = TryGet<Domain.Aggregates.ManagingAccount>(command.Metadata["$correlationId"]);
@@ -552,18 +591,19 @@ public class Worker
     /// <summary>
     /// Sends what an aggregate says is due and hands it what came of it. At least once, not exactly once: the provider takes no
     /// idempotency key, so if this process stops (or the save fails) between the provider's acceptance and the event's append,
-    /// nothing is recorded and the next alignment sends it again.
+    /// nothing is recorded and the next alignment sends it again. <paramref name="next"/> says in the log what follows an email not sent:
+    /// its process manager asks again at its next alignment, but an idle stretch's is asked once (market-pm, spec#333) and is then lost.
     /// </summary>
-    private void SendEmail(string command, Domain.Services.EmailMessage message, DateTime now, Action<Domain.Services.EmailDeliveryResult> record)
+    private void SendEmail(string command, Domain.Services.EmailMessage message, DateTime now, Action<Domain.Services.EmailDeliveryResult> record, string next = "it is tried again at the next alignment")
     {
         if (_options.Email is null)
         {
-            _logger.LogError("{Command}: not sent, the platform has no mail settings (MAILGUN_*); it is tried again at the next alignment", command);
+            _logger.LogError("{Command}: not sent, the platform has no mail settings (MAILGUN_*); {Next}", command, next);
             return;
         }
         if (now < _options.MailPause.Until)
         {
-            _logger.LogInformation("{Command}: not tried, the mail provider failed less than {Pause} ago; it is tried again at the next alignment", command, MailPause.Length);
+            _logger.LogInformation("{Command}: not tried, the mail provider failed less than {Pause} ago; {Next}", command, MailPause.Length, next);
             return;
         }
         var result = _options.Email.Send(message);
@@ -571,7 +611,7 @@ public class Worker
         if (result.Outcome == Domain.Services.EmailDeliveryOutcome.Transient)
         {
             _options.MailPause.Until = now + MailPause.Length;
-            _logger.LogError("{Command}: the mail provider did not decide (HTTP {Status}); it is tried again at the next alignment", command, result.StatusCode);
+            _logger.LogError("{Command}: the mail provider did not decide (HTTP {Status}); {Next}", command, result.StatusCode, next);
         }
     }
 

@@ -1,0 +1,15 @@
+{
+  "id": "f1e2d3c4-5678-4321-9abc-def012345699",
+  "time": "2026-11-01T12:00:00.000Z",
+  "type": "SendIdleNodeEmail",
+  "source": "accounting",
+  "dataSchema": "send-idle-node-email/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "SenderId": "system:market-pm",
+    "SenderKind": "system",
+    "TenantId": "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+    "Node": "lab-a",
+    "Since": "2026-11-01T11:30:00.000Z"
+  }
+}

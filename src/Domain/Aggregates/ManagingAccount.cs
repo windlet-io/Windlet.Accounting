@@ -20,6 +20,8 @@ public class ManagingAccount : AggregateBase
     public override string AggregateId => _identity?.Id ?? string.Empty;
     private AccountIdentity? _identity;
     private string _email = string.Empty;
+    /// <summary>The idle stretches of its nodes the person was emailed of, or refused for good (<see cref="IdleNodeEmails.KeyOf"/>): neither is sent again.</summary>
+    private readonly HashSet<string> _idleMailed = new(StringComparer.Ordinal);
     private bool _isClosed;
     /// <summary>Every message the thread holds, by its id: a redelivery is the same message again, whatever its stamp says.</summary>
     private readonly HashSet<string> _supportMessages = new(StringComparer.OrdinalIgnoreCase);
@@ -60,6 +62,8 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<SupportReplyPostedV3>(Apply);
         RegisterTransition<SupportReplyEmailedV1>(evt => _unsentReplies.Remove(evt.ReplyId));
         RegisterTransition<SupportReplyEmailRejectedV1>(evt => _unsentReplies.Remove(evt.ReplyId));
+        RegisterTransition<IdleNodeEmailedV1>(evt => _idleMailed.Add(IdleNodeEmails.KeyOf(evt.Node, evt.Since, evt.MemberId)));
+        RegisterTransition<IdleNodeEmailRejectedV1>(evt => _idleMailed.Add(IdleNodeEmails.KeyOf(evt.Node, evt.Since, evt.MemberId)));
         RegisterTransition<AccountClosedV1>(Apply);
         RegisterTransition<ObjectStoredV1>(Apply);
         RegisterTransition<ObjectDeletedV1>(Apply);
@@ -359,6 +363,33 @@ public class ManagingAccount : AggregateBase
         if (_email.Length > 0) return SupportEmails.Compose(_email, answer, siteUrl);
         RaiseEvent(new SupportReplyEmailRejectedV1(cmd.ReplyId!.ToLowerInvariant(), "no address", CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
         return null;
+    }
+
+    /// <summary>
+    /// The email a person is due when a node of their own account sits idle (spec#333), or null when none is: an account that is not a
+    /// person's (a workspace's people are emailed by its own aggregate), closed, with no address, already emailed or refused for this
+    /// stretch, or a command that names no node or a stretch that has not begun. The Worker sends it and hands what came of it to
+    /// <see cref="RecordIdleNodeEmail"/>.
+    /// </summary>
+    public EmailMessage? IdleNodeEmailFor(SendIdleNodeEmail cmd, string siteUrl, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (_identity is not { Kind: AccountKind.Individual } || _isClosed || _email.Length == 0) return null;
+        if (!IdleNodeEmails.Tellable(cmd, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow)) return null;
+        return _idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, AggregateId)) ? null : IdleNodeEmails.Compose(_email, cmd.Node, null, cmd.Since, siteUrl);
+    }
+
+    /// <summary>What came of the email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>
+    public void RecordIdleNodeEmail(SendIdleNodeEmail cmd, EmailDeliveryResult result, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(result, nameof(result));
+        if (_identity == null || _idleMailed.Contains(IdleNodeEmails.KeyOf(cmd.Node, cmd.Since, AggregateId))) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        var since = cmd.Since.ToUniversalTime();
+        if (result.Outcome == EmailDeliveryOutcome.Sent) RaiseEvent(new IdleNodeEmailedV1(cmd.Node, since, AggregateId, at, cmd.Metadata));
+        else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new IdleNodeEmailRejectedV1(cmd.Node, since, AggregateId, $"HTTP {result.StatusCode}", at, cmd.Metadata));
     }
 
     /// <summary>What came of the email: accepted or refused for good becomes history, never sent again; a transient failure records nothing, so it is tried again.</summary>
