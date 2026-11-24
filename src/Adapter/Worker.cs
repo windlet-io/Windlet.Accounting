@@ -538,7 +538,7 @@ public class Worker
     /// aggregate knows, or the person of a person's own account. Each email is sent and what came of it recorded on the aggregate
     /// that knows the person, so one already sent is never sent again.
     /// </summary>
-    private const string IdleNotAskedAgain = "an idle stretch is asked once, so this one is emailed to nobody";
+    private const string IdleAskedAgain = "market-pm asks again in ten minutes, for two hours from when the stretch was told";
 
     private IAggregate? Handle(SendIdleNodeEmail command)
     {
@@ -550,7 +550,7 @@ public class Worker
             var due = people.IdleNodeEmailsFor(command, _options.SiteUrl, now);
             if (due.Count == 0) _logger.LogInformation("SendIdleNodeEmail: no email due in this workspace (already sent or refused, nobody with an address, or it is closed)");
             foreach (var (memberId, message) in due)
-                SendEmail(nameof(SendIdleNodeEmail), message, now, result => people.RecordIdleNodeEmail(command, memberId, result, now), IdleNotAskedAgain);
+                SendEmail(nameof(SendIdleNodeEmail), message, now, result => people.RecordIdleNodeEmail(command, memberId, result, now), IdleAskedAgain);
             return people;
         }
         var account = TryGet<Domain.Aggregates.ManagingAccount>(id);
@@ -565,7 +565,7 @@ public class Worker
             _logger.LogInformation("SendIdleNodeEmail: no email due on this account (already sent or refused, no address, closed, or not a person's)");
             return account;
         }
-        SendEmail(nameof(SendIdleNodeEmail), own, now, result => account.RecordIdleNodeEmail(command, result, now), IdleNotAskedAgain);
+        SendEmail(nameof(SendIdleNodeEmail), own, now, result => account.RecordIdleNodeEmail(command, result, now), IdleAskedAgain);
         return account;
     }
 
@@ -592,7 +592,7 @@ public class Worker
     /// Sends what an aggregate says is due and hands it what came of it. At least once, not exactly once: the provider takes no
     /// idempotency key, so if this process stops (or the save fails) between the provider's acceptance and the event's append,
     /// nothing is recorded and the next alignment sends it again. <paramref name="next"/> says in the log what follows an email not sent:
-    /// its process manager asks again at its next alignment, but an idle stretch's is asked once (market-pm, spec#333) and is then lost.
+    /// its process manager asks again at its next alignment, and an idle stretch's (market-pm, spec#333) ten minutes on, for two hours.
     /// </summary>
     private void SendEmail(string command, Domain.Services.EmailMessage message, DateTime now, Action<Domain.Services.EmailDeliveryResult> record, string next = "it is tried again at the next alignment")
     {
