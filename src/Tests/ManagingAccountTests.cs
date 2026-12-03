@@ -513,18 +513,24 @@ public class ManagingAccountTests
         Onboard();
         Stored("data/a.csv", 10, UploadA);
         var until = new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc);
-        Keep("data/a.csv", new() { ["Until"] = "2027-03-01T12:00:00Z" });
-        Keep("data/a.csv", new() { ["Until"] = "2027-03-01T12:00:00Z" });
-        Keep("data/a.csv", new() { ["Days"] = 0 });
-        Keep("data/a.csv", new());
-        Keep("data/a.csv", new());
-        Keep("data/a.csv", new() { ["Days"] = 3, ["Until"] = "2027-03-01T12:00:00Z" });
-        Keep("data/nope.csv", new() { ["Days"] = 3 });
+        var at = OnboardedAt.AddHours(5);
+        Keep("data/a.csv", new() { ["Until"] = "2027-03-01T12:00:00Z" }, at: at);
+        Keep("data/a.csv", new() { ["Until"] = "2027-03-01T12:00:00Z" }, at: at.AddMinutes(1));
+        Keep("data/a.csv", new() { ["Days"] = 0 }, at: at.AddMinutes(2));
+        Keep("data/a.csv", new(), at: at.AddMinutes(3));
+        Keep("data/a.csv", new(), at: at.AddMinutes(4));
+        Keep("data/a.csv", new() { ["Days"] = 3, ["Until"] = "2027-03-01T12:00:00Z" }, at: at.AddMinutes(5));
+        Keep("data/nope.csv", new() { ["Days"] = 3 }, at: at.AddMinutes(6));
         Assert.That(Of<ObjectKeepSetV1>().Select(e => (e.Days, e.Until)), Is.EqualTo(new[] { ((int?)null, (DateTime?)until), (0, null), (null, null) }));
 
+        Keep("data/a.csv", new() { ["Days"] = 30 }, at: at.AddMinutes(8));
+        Keep("data/a.csv", new() { ["Days"] = 7 }, at: at.AddMinutes(7));
+        Keep("data/a.csv", new() { ["Days"] = 7 }, at: at.AddMinutes(8));
+        Assert.That(Of<ObjectKeepSetV1>().Select(e => e.Days), Is.EqualTo(new int?[] { null, 0, null, 30 }), "an older command redelivered after a later one never undoes it");
+
         Close();
-        Keep("data/a.csv", new() { ["Days"] = 3 });
-        Assert.That(Of<ObjectKeepSetV1>(), Has.Count.EqualTo(3), "a closed account's objects are being deleted");
+        Keep("data/a.csv", new() { ["Days"] = 3 }, at: at.AddMinutes(9));
+        Assert.That(Of<ObjectKeepSetV1>(), Has.Count.EqualTo(4), "a closed account's objects are being deleted");
     }
 
     [Test]

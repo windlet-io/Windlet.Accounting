@@ -32,7 +32,7 @@ public class ManagingAccount : AggregateBase
     private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
     /// <summary>Every key hash the account has held: a command redelivered for one of them is the same command again, whatever came since.</summary>
     private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (long Bytes, string Upload, int? Days, DateTime? Until)> _objects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Bytes, string Upload, int? Days, DateTime? Until, DateTime SetAt)> _objects = new(StringComparer.Ordinal);
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Value, DateTime SetAt)> _settings = new(StringComparer.Ordinal);
@@ -156,7 +156,7 @@ public class ManagingAccount : AggregateBase
 
     private void Apply(ObjectStoredV1 evt)
     {
-        _objects[evt.Key] = (evt.Bytes, evt.Upload, null, null);
+        _objects[evt.Key] = (evt.Bytes, evt.Upload, null, null, DateTime.MinValue);
         _uploads.Add(evt.Upload);
     }
 
@@ -164,7 +164,7 @@ public class ManagingAccount : AggregateBase
 
     private void Apply(ObjectKeepSetV1 evt)
     {
-        if (_objects.TryGetValue(evt.Key, out var held)) _objects[evt.Key] = held with { Days = evt.Days, Until = evt.Until };
+        if (_objects.TryGetValue(evt.Key, out var held)) _objects[evt.Key] = held with { Days = evt.Days, Until = evt.Until, SetAt = evt.SetAt };
     }
 
     public void RecordObjectStored(RecordObjectStored cmd, DateTime utcNow)
@@ -181,7 +181,8 @@ public class ManagingAccount : AggregateBase
 
     /// <summary>
     /// One object's own value of how long it is kept (spec#390), for the upload the key holds now: a key stored again since is another
-    /// object, which keeps none of it. Days or Until, never both; neither gives it back to the account's value. The same value again records nothing.
+    /// object, which keeps none of it. Days or Until, never both; neither gives it back to the account's value. The same value again records nothing,
+    /// and nor does a command stamped at or before the value held, so a redelivered older one never undoes a later one.
     /// </summary>
     public void SetObjectKeep(SetObjectKeep cmd, DateTime utcNow)
     {
@@ -190,8 +191,9 @@ public class ManagingAccount : AggregateBase
         if (_identity == null || _isClosed || !_objects.TryGetValue(cmd.Key ?? string.Empty, out var held) || held.Upload != cmd.Upload) return;
         if (cmd.Days is not null && cmd.Until is not null || cmd.Days is < 0 or > KeepDaysMost) return;
         var until = cmd.Until?.ToUniversalTime();
-        if (held.Days == cmd.Days && held.Until == until) return;
-        RaiseEvent(new ObjectKeepSetV1(cmd.Key!, cmd.Days, until, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at <= held.SetAt || held.Days == cmd.Days && held.Until == until) return;
+        RaiseEvent(new ObjectKeepSetV1(cmd.Key!, cmd.Days, until, at, cmd.Metadata));
     }
 
     public void RecordObjectDeleted(RecordObjectDeleted cmd, DateTime utcNow)
