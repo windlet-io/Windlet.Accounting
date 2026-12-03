@@ -1,13 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RecordObjectStored",
-  "description": "Records that an object of the account's storage is stored, sent with the platform's credential by the API once it has completed the upload and read the object's size. A key already stored is replaced: the fact carries the bytes it replaced, so the account's usage counts the key once. An upload recorded already, or a closed account: nothing. Produces: ObjectStoredV1.",
+  "description": "Records that an object of the account's storage is stored, sent with the platform's credential by the API once it has completed the upload and read the object's size. A key already stored is replaced: the fact carries the bytes it replaced, so the account's usage counts the key once. An upload recorded already, or a closed account: nothing. Produces: ObjectStoredV1, and ObjectKeepSetV1 with KeepDays.",
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose prefix holds the object." },
     "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "The object's key, relative to the account's prefix." },
     "Bytes": { "type": "integer", "minimum": 0, "description": "The object's size, read from the store." },
-    "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored it: a repeat of the same upload records once." }
+    "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored it: a repeat of the same upload records once." },
+    "KeepDays": { "type": "integer", "minimum": 0, "maximum": 3650, "description": "The object's own value of how long it is kept, as the upload asked (spec#390): days counted from when it is stored, 0 until it is deleted. Recorded as ObjectKeepSetV1 after the store; left out, it keeps the account's value." }
   },
   "required": ["TenantId", "Key", "Bytes", "Upload"],
   "additionalProperties": false,

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SetObjectKeep",
+  "description": "Records how long one object of the account's storage is kept, its own value over the account's and the platform's storage.keep_days (spec#390), sent with the platform's credential by the API for the account's set-expiry. Days counted from when it was stored (0 keeps it until it is deleted), or Until a moment, never both; neither gives it back to the account's value. A key the account does not hold, or whose current upload is not Upload, a closed account, or the value it holds already: nothing. Produces: ObjectKeepSetV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose prefix holds the object." },
+    "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "The object's key, relative to the account's prefix." },
+    "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored the object: a key stored again since is another object, which this does not touch." },
+    "Days": { "type": ["integer", "null"], "minimum": 0, "maximum": 3650, "description": "Days kept, counted from when it was stored; 0 keeps it until it is deleted." },
+    "Until": { "type": ["string", "null"], "format": "date-time", "description": "The moment it is deleted." }
+  },
+  "required": ["TenantId", "Key", "Upload"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "platform"
+}

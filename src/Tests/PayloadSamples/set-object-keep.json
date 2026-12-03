@@ -1,0 +1,14 @@
+{
+  "id": "a5000000-0000-4000-8000-000000000003",
+  "time": "2026-12-03T10:00:00.000Z",
+  "type": "SetObjectKeep",
+  "source": "accounting",
+  "dataSchema": "set-object-keep/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "Key": "data/train.csv",
+    "Upload": "0123456789abcdef0123456789abcdef",
+    "Days": 30
+  }
+}

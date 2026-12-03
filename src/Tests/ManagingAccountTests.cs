@@ -421,6 +421,14 @@ public class ManagingAccountTests
     private void Deleted(string key, string upload = UploadA, DateTime? at = null) =>
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-deleted.json", new Dictionary<string, dynamic?> { ["Key"] = key, ["Upload"] = upload }, at ?? OnboardedAt.AddHours(4)));
 
+    private void Keep(string key, Dictionary<string, dynamic?> edits, string upload = UploadA, DateTime? at = null)
+    {
+        edits["Key"] = key;
+        edits["Upload"] = upload;
+        if (!edits.ContainsKey("Days")) edits["Days"] = null;
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/set-object-keep.json", edits, at ?? OnboardedAt.AddHours(5)));
+    }
+
     private const string UploadA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string UploadB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
@@ -481,6 +489,42 @@ public class ManagingAccountTests
         Deleted("data/a.csv", UploadB);
         Assert.That(Of<ObjectDeletedV1>().Select(e => (e.Key, e.Bytes)), Is.EqualTo(new[] { ("data/a.csv", 400L) }));
         Assert.That(Of<ObjectStoredV1>(), Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void An_upload_that_asked_how_long_its_object_is_kept_records_it_after_the_store_and_one_stored_again_keeps_none_of_it()
+    {
+        Onboard();
+        _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/record-object-stored.json", new Dictionary<string, dynamic?> { ["Key"] = "data/a.csv", ["Bytes"] = 10L, ["Upload"] = UploadA, ["KeepDays"] = 7 }, OnboardedAt.AddHours(3)));
+        Stored("data/b.csv", 10, UploadB);
+        Assert.That(Of<ObjectKeepSetV1>().Select(e => (e.Key, e.Days, e.Until, e.SetAt)), Is.EqualTo(new[] { ("data/a.csv", (int?)7, (DateTime?)null, OnboardedAt.AddHours(3)) }));
+        Assert.That(_repo.EventStore.SelectMany(s => s.Value).Select(e => e.GetType().Name), Is.EqualTo(new[] { "IndividualOnboardedV1", "ObjectStoredV1", "ObjectKeepSetV1", "ObjectStoredV1" }));
+
+        Stored("data/a.csv", 20, "cccccccccccccccccccccccccccccccc");
+        Keep("data/a.csv", new() { ["Days"] = 7 }, upload: UploadA);
+        Assert.That(Of<ObjectKeepSetV1>(), Has.Count.EqualTo(1), "the upload it named was replaced, so the object it meant is gone");
+        Keep("data/a.csv", new() { ["Days"] = 7 }, upload: "cccccccccccccccccccccccccccccccc");
+        Assert.That(Of<ObjectKeepSetV1>(), Has.Count.EqualTo(2), "the object stored again kept none of the first one's value");
+    }
+
+    [Test]
+    public void An_objects_own_keep_is_set_changed_and_given_back_and_the_same_value_again_records_nothing()
+    {
+        Onboard();
+        Stored("data/a.csv", 10, UploadA);
+        var until = new DateTime(2027, 3, 1, 12, 0, 0, DateTimeKind.Utc);
+        Keep("data/a.csv", new() { ["Until"] = "2027-03-01T12:00:00Z" });
+        Keep("data/a.csv", new() { ["Until"] = "2027-03-01T12:00:00Z" });
+        Keep("data/a.csv", new() { ["Days"] = 0 });
+        Keep("data/a.csv", new());
+        Keep("data/a.csv", new());
+        Keep("data/a.csv", new() { ["Days"] = 3, ["Until"] = "2027-03-01T12:00:00Z" });
+        Keep("data/nope.csv", new() { ["Days"] = 3 });
+        Assert.That(Of<ObjectKeepSetV1>().Select(e => (e.Days, e.Until)), Is.EqualTo(new[] { ((int?)null, (DateTime?)until), (0, null), (null, null) }));
+
+        Close();
+        Keep("data/a.csv", new() { ["Days"] = 3 });
+        Assert.That(Of<ObjectKeepSetV1>(), Has.Count.EqualTo(3), "a closed account's objects are being deleted");
     }
 
     [Test]

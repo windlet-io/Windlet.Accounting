@@ -32,13 +32,15 @@ public class ManagingAccount : AggregateBase
     private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
     /// <summary>Every key hash the account has held: a command redelivered for one of them is the same command again, whatever came since.</summary>
     private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (long Bytes, string Upload)> _objects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Bytes, string Upload, int? Days, DateTime? Until)> _objects = new(StringComparer.Ordinal);
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Value, DateTime SetAt)> _settings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (bool Held, DateTime At)> _modelKeys = new(StringComparer.Ordinal);
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 256;
+    /// <summary>The most days an object's own value keeps it, counted from when it was stored, as storage.keep_days allows.</summary>
+    public const int KeepDaysMost = 3650;
     /// <summary>The most agent keys an account holds at once; the edge refuses past it in words first.</summary>
     public const int MaxKeys = 10;
     /// <summary>The id of the key an <see cref="ApiKeyGeneratedV1"/> left: the one key an account held before it could hold several.</summary>
@@ -67,6 +69,7 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<AccountClosedV1>(Apply);
         RegisterTransition<ObjectStoredV1>(Apply);
         RegisterTransition<ObjectDeletedV1>(Apply);
+        RegisterTransition<ObjectKeepSetV1>(Apply);
         RegisterTransition<OutputFailureRecordedV1>(evt => _failedOutputs.Add(evt.Order));
         RegisterTransition<TenantSettingSetV1>(evt => _settings[evt.Name] = (evt.Value, evt.SetAt));
         RegisterTransition<ModelProviderKeySetV1>(evt => _modelKeys[evt.Provider] = (true, evt.SetAt));
@@ -153,11 +156,16 @@ public class ManagingAccount : AggregateBase
 
     private void Apply(ObjectStoredV1 evt)
     {
-        _objects[evt.Key] = (evt.Bytes, evt.Upload);
+        _objects[evt.Key] = (evt.Bytes, evt.Upload, null, null);
         _uploads.Add(evt.Upload);
     }
 
     private void Apply(ObjectDeletedV1 evt) => _objects.Remove(evt.Key);
+
+    private void Apply(ObjectKeepSetV1 evt)
+    {
+        if (_objects.TryGetValue(evt.Key, out var held)) _objects[evt.Key] = held with { Days = evt.Days, Until = evt.Until };
+    }
 
     public void RecordObjectStored(RecordObjectStored cmd, DateTime utcNow)
     {
@@ -166,7 +174,24 @@ public class ManagingAccount : AggregateBase
         if (_identity == null || _isClosed || cmd.Bytes < 0) return;
         if (string.IsNullOrWhiteSpace(cmd.Key) || cmd.Key.Length > KeyMaxLength || string.IsNullOrWhiteSpace(cmd.Upload) || _uploads.Contains(cmd.Upload)) return;
         _objects.TryGetValue(cmd.Key, out var replaced);
-        RaiseEvent(new ObjectStoredV1(cmd.Key, cmd.Bytes, replaced.Bytes, cmd.Upload, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
+        var now = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        RaiseEvent(new ObjectStoredV1(cmd.Key, cmd.Bytes, replaced.Bytes, cmd.Upload, now, cmd.Metadata));
+        if (cmd.KeepDays is { } days && days is >= 0 and <= KeepDaysMost) RaiseEvent(new ObjectKeepSetV1(cmd.Key, days, null, now, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// One object's own value of how long it is kept (spec#390), for the upload the key holds now: a key stored again since is another
+    /// object, which keeps none of it. Days or Until, never both; neither gives it back to the account's value. The same value again records nothing.
+    /// </summary>
+    public void SetObjectKeep(SetObjectKeep cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (_identity == null || _isClosed || !_objects.TryGetValue(cmd.Key ?? string.Empty, out var held) || held.Upload != cmd.Upload) return;
+        if (cmd.Days is not null && cmd.Until is not null || cmd.Days is < 0 or > KeepDaysMost) return;
+        var until = cmd.Until?.ToUniversalTime();
+        if (held.Days == cmd.Days && held.Until == until) return;
+        RaiseEvent(new ObjectKeepSetV1(cmd.Key!, cmd.Days, until, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
     public void RecordObjectDeleted(RecordObjectDeleted cmd, DateTime utcNow)

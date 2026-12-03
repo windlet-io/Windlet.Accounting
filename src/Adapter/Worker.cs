@@ -197,6 +197,9 @@ public class Worker
                 case RecordObjectDeleted recordDeleted:
                     aggregate = OnAccount(recordDeleted.Metadata["$correlationId"], nameof(RecordObjectDeleted), a => a.RecordObjectDeleted(recordDeleted, _options.UtcNow()));
                     break;
+                case SetObjectKeep setKeep:
+                    aggregate = OnAccount(setKeep.Metadata["$correlationId"], nameof(SetObjectKeep), a => a.SetObjectKeep(setKeep, _options.UtcNow()));
+                    break;
                 case RecordOutputFailure recordFailure:
                     aggregate = OnAccount(recordFailure.Metadata["$correlationId"], nameof(RecordOutputFailure), a => a.RecordOutputFailure(recordFailure, _options.UtcNow()));
                     break;
