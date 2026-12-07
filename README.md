@@ -1,8 +1,8 @@
 # Windlet.Accounting
 
 The accounting component of **Windlet**, the platform of Amarcode-Studios that sells GPU workloads by the second
-(behavioralstate/spec#55): who holds an account, what their invoice names, which agent key opens it, and when it closed.
-An identity is a **person** or a **workspace** (spec#200): a person's account is keyed by their sign-in's subject, a
+(amarcode-studios/Windlet.Ui#2): who holds an account, what their invoice names, which agent key opens it, and when it closed.
+An identity is a **person** or a **workspace** (Windlet.Ui#93): a person's account is keyed by their sign-in's subject, a
 workspace is a tenant of its own, keyed by an id the platform mints, opened by its name alone, with the person who created it
 as its owner and the people they invite beside it. The word in the model is workspace; a screen may label it otherwise. Windlet
 bills by usage, from the market's events, so nothing of a plan lives here.
@@ -39,12 +39,12 @@ KurrentDB
 | | `submit-feedback` (a person's account only; a repeated id, a closed account or more than 20 messages unanswered record nothing, and the edge refuses the last in words) | the person, signed in, or the account's agent | `FeedbackSubmittedV2`, with the path, the context and the trail, each entry that cannot be used dropped; `FeedbackSubmittedV1` is history |
 | | `submit-support-reply` | an administrator, who is the command's sender | `SupportReplyPostedV3`; `SupportReplyPostedV1` and `V2` are history |
 | | `send-support-reply-email` | the platform (the support email process manager) | `SupportReplyEmailedV1`, or `SupportReplyEmailRejectedV1` (the provider's status only, or "no address") when it cannot go for good; a failure that decided nothing records nothing and pauses the provider for a minute. As for an invitation's, without `MAILGUN_API_KEY` nothing is sent or recorded |
-| | `send-idle-node-email` | the platform (the market's process manager, for each idle stretch the market told and again until one of these events records it, spec#333) | `IdleNodeEmailedV1` for each person emailed (`Node`, `Since`, `MemberId`, never an address, and `StillOwed`, how many more people wait with nothing recorded: market-pm asks again until it reads 0), or `IdleNodeEmailRejectedV1` (the provider's status only) when it cannot go for good: a workspace's owner and admins, on its `Collaborating` stream, or the person of a person's own account, on its `ManagingAccount` stream; nothing for one already emailed or refused for that stretch, with no address, on an account closed, or when the provider decided nothing |
+| | `send-idle-node-email` | the platform (the market's process manager, for each idle stretch the market told and again until one of these events records it, Windlet.Ui#204) | `IdleNodeEmailedV1` for each person emailed (`Node`, `Since`, `MemberId`, never an address, and `StillOwed`, how many more people wait with nothing recorded: market-pm asks again until it reads 0), or `IdleNodeEmailRejectedV1` (the provider's status only) when it cannot go for good: a workspace's owner and admins, on its `Collaborating` stream, or the person of a person's own account, on its `ManagingAccount` stream; nothing for one already emailed or refused for that stretch, with no address, on an account closed, or when the provider decided nothing |
 | | `close-account` | the person, signed in (a person's account only) | `AccountClosedV1` |
 | | `set-setting` (one of the account's own settings, each its own timeline; the API's catalogue says which and what values) | the person, signed in, or the account's agent | `TenantSettingSetV1`, only when the value changes |
 | | `set-model-provider-key`, `clear-model-provider-key` (the person's own key for the Console, encrypted with `ENCRYPTION_KEY`; only its last four characters beside it) | the person, signed in, or the account's agent | `ModelProviderKeySetV1`, `ModelProviderKeyClearedV1`; without `ENCRYPTION_KEY` nothing is recorded (logged) |
-| | `record-object-stored`, `record-object-deleted` (names the upload it deletes; still taken after close, which deletes the prefix) | the platform, once the API has completed an upload or deleted an object in the account's prefix (spec#150) | `ObjectStoredV1` (once per upload, with the bytes a replaced key held), `ObjectDeletedV1` (with the bytes held) |
-| | `set-object-keep` (one object's own value of how long it is kept, for the upload the key holds: Days from its store, 0 until deleted, or Until a moment; neither gives it back to the account's; `record-object-stored`'s `KeepDays` records it at the store, spec#390) | the platform, for the account's `set-expiry` or upload | `ObjectKeepSetV1`, only when the value changes |
+| | `record-object-stored`, `record-object-deleted` (names the upload it deletes; still taken after close, which deletes the prefix) | the platform, once the API has completed an upload or deleted an object in the account's prefix (Windlet.Ui#49) | `ObjectStoredV1` (once per upload, with the bytes a replaced key held), `ObjectDeletedV1` (with the bytes held) |
+| | `set-object-keep` (one object's own value of how long it is kept, for the upload the key holds: Days from its store, 0 until deleted, or Until a moment; neither gives it back to the account's; `record-object-stored`'s `KeepDays` records it at the store, Windlet.Ui#248) | the platform, for the account's `set-expiry` or upload | `ObjectKeepSetV1`, only when the value changes |
 | | `record-output-failure` | the platform, when the market recorded `OutputFailed` | `OutputFailureRecordedV1`, once per order: the reason, for the credit the bill will give |
 | `Collaborating` (the workspace's id, beside its `ManagingAccount`) | `create-workspace` | the person or their agent, on their own route (a name alone; the edge mints the id) | `WorkspaceCreatedV1` here, then `WorkspaceOnboardedV1` on the account |
 | | `invite-member`, `cancel-invitation` | any member, on the workspace's route | `MemberInvitedV1` (with `Role`, always `member`: the owner's `set-member-role` makes one an admin afterwards; waits 14 days), `InvitationCancelledV1` |
@@ -73,14 +73,14 @@ change, and a command stamped at or before it is a redelivery or an out-of-order
 exception is an agent's claim through an approved registration: it records its key whenever it comes, once per key, unless the account already holds 10, when it records nothing and the registration stays approved (a
 hash the account has held is never recorded again), and never moves that instant back.
 
-**An account's cash** (spec#203) is its own stream on the tenant's id, beside `ManagingAccount` under the same id: that stream
+**An account's cash** (Windlet.Ui#96) is its own stream on the tenant's id, beside `ManagingAccount` under the same id: that stream
 takes nothing after close, and money can still move after it. Every change of money is one fact, taken once by what it is for, so a redelivery adds
 nothing; the balance is what the facts add up to, which the Synchroniser folds. Whether the account is open is the edge's to refuse in words.
 Bought cash is the provider's word alone: the edge verifies its webhook and sends the platform commands, with the provider's own references as the ids, so a
 replayed notification appends nothing. A fact taken back is taken in whatever order it arrives, since the money has gone either way; no card, brand, digits
 or tax id ever lands on the stream.
 
-**The platform's settings** (spec#148) are one stream, each setting its own timeline: a name (`registry.quota_bytes`),
+**The platform's settings** (Windlet.Ui#47) are one stream, each setting its own timeline: a name (`registry.quota_bytes`),
 its value as text and when; who set it is the command's sender, in the metadata. What a name means, its type, bounds and default are the edge's
 catalogue, which refuses in words; here a value the setting already holds, or a command stamped at or before that
 setting's last change, appends nothing.
@@ -89,7 +89,7 @@ setting's last change, appends nothing.
 invoice names: either kind of account may set one and changes it whole; a workspace is created without one.
 **Keys**: an account holds up to 10 named agent keys by id, each minted on the account page or claimed by an approved agent,
 each revoked on its own, and a new one replaces nothing; the one key an `ApiKeyGeneratedV1` left is `default`. A workspace takes
-none (its shared key is spec#200 slice 6). **Closing** is for good, for either kind: the keys go
+none (its shared key is Windlet.Ui#93 slice 6). **Closing** is for good, for either kind: the keys go
 with it, nothing lands on the stream after it. A workspace closes only with `close-workspace` or its last person leaving,
 never `close-account`.
 

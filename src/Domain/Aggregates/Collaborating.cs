@@ -6,7 +6,7 @@ using Evento;
 namespace Domain.Aggregates;
 
 /// <summary>
-/// A workspace's people (behavioralstate/spec#200, Sudio's pattern): who owns it, who is in it, who is invited. Stream key = the
+/// A workspace's people (Windlet.Ui#93, Sudio's pattern): who owns it, who is in it, who is invited. Stream key = the
 /// workspace id, which is also the id of the workspace's own ACCOUNT (a ManagingAccount onboarded as a workspace): what the
 /// workspace holds lives there, the people live here. The owner is the person who created it, or the member they handed it
 /// to. Any member invites; an invitation names an email and is accepted by the account that has that email; only the owner
@@ -282,7 +282,7 @@ public class Collaborating : AggregateBase
     }
 
     /// <summary>
-    /// The emails an idle node is due (spec#333): one to the owner and one to each admin, the people who bring its machines on and take
+    /// The emails an idle node is due (Windlet.Ui#204): one to the owner and one to each admin, the people who bring its machines on and take
     /// them off, at the address each joined with, but for one already emailed or refused for this stretch or with no address. The
     /// Worker sends each, this aggregate does no I/O, and hands what came of it to <see cref="RecordIdleNodeEmail"/>. A workspace
     /// closed, or a command that names no node or a stretch that has not begun: none.

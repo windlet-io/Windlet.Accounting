@@ -3,7 +3,7 @@ using Evento;
 namespace Domain.Commands;
 
 /// <summary>
-/// An administrator asks the provider to give back what a payment bought (behavioralstate/spec#203). RefundId is the provider's idempotent key; Amount
+/// An administrator asks the provider to give back what a payment bought (Windlet.Ui#96). RefundId is the provider's idempotent key; Amount
 /// is the cash in whole millionths before tax, or null for all that is left of the payment. It appends nothing: the provider's webhook records the
 /// cash taken back.
 /// </summary>

@@ -83,7 +83,7 @@ public class Worker
             throw new Exception(
                 $"I can't find a mapper for schema:'{cloudRequest.DataSchema}' source:''{cloudRequest.Source}''");
 
-        // Who sent it is the edge's, on every command and declared by no schema: lifted into the command's metadata (spec#149).
+        // Who sent it is the edge's, on every command and declared by no schema: lifted into the command's metadata (Windlet.Ui#48).
         var sender = Sender.Lift(cloudRequest);
 
         // A payload the schema refuses is the MESSAGE's fault: refused by name, never mapped, dead-lettered by the consumer.
@@ -425,7 +425,7 @@ public class Worker
         return aggregate;
     }
 
-    // ── A workspace (behavioralstate/spec#200): the people on Collaborating, the account on ManagingAccount, both under the workspace's id ──
+    // ── A workspace (Windlet.Ui#93): the people on Collaborating, the account on ManagingAccount, both under the workspace's id ──
 
     /// <summary>
     /// Opens the workspace's people, then its account, under ONE id. Never over an account that holds the id without people: the id
@@ -537,7 +537,7 @@ public class Worker
     }
 
     /// <summary>
-    /// The people of the node's account are emailed that it sits idle (spec#333): a workspace's owner and admins, whom its people's
+    /// The people of the node's account are emailed that it sits idle (Windlet.Ui#204): a workspace's owner and admins, whom its people's
     /// aggregate knows, or the person of a person's own account. Each email is sent and what came of it recorded on the aggregate
     /// that knows the person, so one already sent is never sent again.
     /// </summary>
@@ -595,7 +595,7 @@ public class Worker
     /// Sends what an aggregate says is due and hands it what came of it. At least once, not exactly once: the provider takes no
     /// idempotency key, so if this process stops (or the save fails) between the provider's acceptance and the event's append,
     /// nothing is recorded and the next alignment sends it again. <paramref name="next"/> says in the log what follows an email not sent:
-    /// its process manager asks again at its next alignment, and an idle stretch's (market-pm, spec#333) ten minutes on, for two hours.
+    /// its process manager asks again at its next alignment, and an idle stretch's (market-pm, Windlet.Ui#204) ten minutes on, for two hours.
     /// </summary>
     private void SendEmail(string command, Domain.Services.EmailMessage message, DateTime now, Action<Domain.Services.EmailDeliveryResult> record, string next = "it is tried again at the next alignment")
     {
@@ -775,7 +775,7 @@ public class Worker
         return aggregate;
     }
 
-    // ── An account's cash (Funding, behavioralstate/spec#203): on the tenant's id, born with its first fact ──────────
+    // ── An account's cash (Funding, Windlet.Ui#96): on the tenant's id, born with its first fact ──────────
 
     private IAggregate Handle(GrantCash command)
     {

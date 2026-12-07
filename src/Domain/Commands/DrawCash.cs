@@ -3,7 +3,7 @@ using Evento;
 namespace Domain.Commands;
 
 /// <summary>
-/// What an order cost an account (behavioralstate/spec#203), sent by the funding process manager through the edge once the order ended. The same
+/// What an order cost an account (Windlet.Ui#96), sent by the funding process manager through the edge once the order ended. The same
 /// Ref again counts once.
 /// </summary>
 public class DrawCash : Command

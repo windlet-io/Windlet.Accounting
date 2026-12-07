@@ -8,7 +8,7 @@
     "Key": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 256, "description": "The object's key, relative to the account's prefix." },
     "Bytes": { "type": "integer", "minimum": 0, "description": "The object's size, read from the store." },
     "Upload": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The upload that stored it: a repeat of the same upload records once." },
-    "KeepDays": { "type": "integer", "minimum": 0, "maximum": 3650, "description": "The object's own value of how long it is kept, as the upload asked (spec#390): days counted from when it is stored, 0 until it is deleted. Recorded as ObjectKeepSetV1 after the store; left out, it keeps the account's value." }
+    "KeepDays": { "type": "integer", "minimum": 0, "maximum": 3650, "description": "The object's own value of how long it is kept, as the upload asked (Windlet.Ui#248): days counted from when it is stored, 0 until it is deleted. Recorded as ObjectKeepSetV1 after the store; left out, it keeps the account's value." }
   },
   "required": ["TenantId", "Key", "Bytes", "Upload"],
   "additionalProperties": false,

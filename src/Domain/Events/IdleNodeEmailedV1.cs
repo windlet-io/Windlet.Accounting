@@ -1,6 +1,6 @@
 namespace Domain.Events;
 
-/// <summary>The mail provider accepted, for one of the account's people, the email that says a node sits idle since then (spec#333).</summary>
+/// <summary>The mail provider accepted, for one of the account's people, the email that says a node sits idle since then (Windlet.Ui#204).</summary>
 public class IdleNodeEmailedV1 : Evento.Event
 {
     public IdleNodeEmailedV1(string node, DateTime since, string memberId, int stillOwed, DateTime emailedAt, IDictionary<string, string> metadata)

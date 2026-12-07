@@ -1,7 +1,7 @@
 namespace Domain.Events;
 
 /// <summary>
-/// We answered. Who answered is the metadata's sender-id and sender-kind (spec#149), which V2 carried as fields. The answer stands
+/// We answered. Who answered is the metadata's sender-id and sender-kind (Windlet.Ui#48), which V2 carried as fields. The answer stands
 /// in the thread whatever comes of its email. Time is `$applies` in the metadata.
 /// </summary>
 public class SupportReplyPostedV3 : Evento.Event

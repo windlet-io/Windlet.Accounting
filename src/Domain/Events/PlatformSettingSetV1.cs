@@ -1,8 +1,8 @@
 namespace Domain.Events;
 
 /// <summary>
-/// A platform setting holds a new value from here (behavioralstate/spec#148): its name, its canonical text and when. Who set it
-/// is the metadata's sender-id and sender-kind (spec#149). A setting no event names holds the edge's catalogue default.
+/// A platform setting holds a new value from here (Windlet.Ui#47): its name, its canonical text and when. Who set it
+/// is the metadata's sender-id and sender-kind (Windlet.Ui#48). A setting no event names holds the edge's catalogue default.
 /// </summary>
 public class PlatformSettingSetV1 : Evento.Event
 {

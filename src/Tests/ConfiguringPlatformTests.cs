@@ -7,7 +7,7 @@ using Tests.Fakes;
 namespace Tests;
 
 /// <summary>
-/// The platform's settings, set by an administrator through the Worker (behavioralstate/spec#148): one stream for the
+/// The platform's settings, set by an administrator through the Worker (Windlet.Ui#47): one stream for the
 /// platform, each setting its own timeline. Assertions read the EVENTS the repository stored and what a following command
 /// appends, never a field.
 /// </summary>

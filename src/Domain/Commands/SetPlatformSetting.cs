@@ -3,9 +3,9 @@ using Evento;
 namespace Domain.Commands;
 
 /// <summary>
-/// A platform setting set to a value, by an administrator (behavioralstate/spec#148). CorrelationId is the platform's id (the
+/// A platform setting set to a value, by an administrator (Windlet.Ui#47). CorrelationId is the platform's id (the
 /// ConfiguringPlatform stream); Name is a setting of the edge's catalogue and Value its canonical text, checked against the
-/// catalogue's type and bounds before the command is queued. Who set it is the command's sender, in its metadata (spec#149).
+/// catalogue's type and bounds before the command is queued. Who set it is the command's sender, in its metadata (Windlet.Ui#48).
 /// </summary>
 public class SetPlatformSetting : Command
 {

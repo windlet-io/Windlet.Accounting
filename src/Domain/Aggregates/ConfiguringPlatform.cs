@@ -7,7 +7,7 @@ using Evento;
 namespace Domain.Aggregates;
 
 /// <summary>
-/// The platform's settings (behavioralstate/spec#148): one stream, the platform's id, born with the first setting an
+/// The platform's settings (Windlet.Ui#47): one stream, the platform's id, born with the first setting an
 /// administrator sets. Each setting is its own timeline: a value it already holds, or a command stamped at or before that
 /// setting's last change, appends nothing. What a setting means, its type and its bounds are the edge's catalogue, which
 /// refuses in words first; here an unusable name or value is a silent no-op.
@@ -42,7 +42,7 @@ public partial class ConfiguringPlatform : AggregateBase
         Ensure.NotNullOrWhiteSpace(cmd.CorrelationId, nameof(cmd.CorrelationId));
         if (cmd.Name is not { Length: <= NameMaxLength } || !SettingName().IsMatch(cmd.Name)) return;
         var value = InputText.Sanitise(cmd.Value, ValueMaxLength)?.Trim();
-        // Who set it is the sender the Worker recorded (spec#149): a setting nobody set is no fact.
+        // Who set it is the sender the Worker recorded (Windlet.Ui#48): a setting nobody set is no fact.
         if (string.IsNullOrEmpty(value) || !cmd.Metadata.TryGetValue("sender-id", out var setBy) || string.IsNullOrWhiteSpace(setBy)) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (_settings.TryGetValue(cmd.Name, out var held) && (at <= held.SetAt || string.Equals(held.Value, value, StringComparison.Ordinal))) return;

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "GrantCash",
-  "description": "Gives an account cash, for a test, compensation or beta credit (behavioralstate/spec#203). TenantId is the account; the edge refuses one that is not open. The same GrantId again counts once. Produces: CashGrantedV1.",
+  "description": "Gives an account cash, for a test, compensation or beta credit (Windlet.Ui#96). TenantId is the account; the edge refuses one that is not open. The same GrantId again counts once. Produces: CashGrantedV1.",
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account." },

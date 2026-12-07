@@ -1,7 +1,7 @@
 namespace Domain.Events;
 
 /// <summary>
-/// Cash an order drew from an account (behavioralstate/spec#203): the order it is for, what kind of use it paid, the metered amount in whole millionths
+/// Cash an order drew from an account (Windlet.Ui#96): the order it is for, what kind of use it paid, the metered amount in whole millionths
 /// of its currency and when the order ended. It can leave the balance below zero.
 /// </summary>
 public class CashDrawnV1 : Evento.Event

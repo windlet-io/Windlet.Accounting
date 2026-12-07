@@ -3,7 +3,7 @@ using Evento;
 namespace Domain.Commands;
 
 /// <summary>
-/// A payment the provider confirmed (behavioralstate/spec#203), relayed by the edge from its verified webhook: a client never reports its own payment.
+/// A payment the provider confirmed (Windlet.Ui#96), relayed by the edge from its verified webhook: a client never reports its own payment.
 /// The same PaymentRef again counts once.
 /// </summary>
 public class RecordCashBought : Command

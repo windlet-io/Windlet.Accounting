@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SetPlatformSetting",
-  "description": "Sets a platform setting to a value, for every account (behavioralstate/spec#148). CorrelationId is the platform's id; the edge checks Name against its catalogue and Value against the setting's type and bounds before it queues the command. A value the setting already holds changes nothing. Produces: PlatformSettingSetV1.",
+  "description": "Sets a platform setting to a value, for every account (Windlet.Ui#47). CorrelationId is the platform's id; the edge checks Name against its catalogue and Value against the setting's type and bounds before it queues the command. A value the setting already holds changes nothing. Produces: PlatformSettingSetV1.",
   "type": "object",
   "properties": {
     "CorrelationId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 128, "description": "The platform's id." },
     "Name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+(?!\\n)$", "maxLength": 64, "description": "The setting's name, as get-platform-settings lists it." },
-    "Value": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 65536, "description": "The setting's value as text: an integer as its digits, or a list as the edge wrote it, the menu's offers and filters as their JSON (spec#257)." }
+    "Value": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 65536, "description": "The setting's value as text: an integer as its digits, or a list as the edge wrote it, the menu's offers and filters as their JSON (Windlet.Ui#146)." }
   },
   "required": ["CorrelationId", "Name", "Value"],
   "additionalProperties": false,

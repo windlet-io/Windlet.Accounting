@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "RefundCash",
-  "description": "An administrator asks the provider to give back what a payment bought (behavioralstate/spec#203). Produces: nothing itself; the provider's webhook records CashTakenBackV1 by record-cash-taken-back.",
+  "description": "An administrator asks the provider to give back what a payment bought (Windlet.Ui#96). Produces: nothing itself; the provider's webhook records CashTakenBackV1 by record-cash-taken-back.",
   "type": "object",
   "properties": {
     "TenantId": {

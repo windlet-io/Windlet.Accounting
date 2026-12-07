@@ -2,7 +2,7 @@ using Evento;
 
 namespace Domain.Commands;
 
-/// <summary>Cash taken back that came back (behavioralstate/spec#203), relayed from the provider's verified webhook, under the Ref it was taken back by. The same Ref again counts once.</summary>
+/// <summary>Cash taken back that came back (Windlet.Ui#96), relayed from the provider's verified webhook, under the Ref it was taken back by. The same Ref again counts once.</summary>
 public class RecordCashRestored : Command
 {
     public string TenantId { get; set; } = string.Empty;

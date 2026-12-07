@@ -5,7 +5,7 @@ using Tests.Fakes;
 namespace Tests;
 
 /// <summary>
-/// Who sent a command (behavioralstate/spec#149): the edge's SenderId and SenderKind ride on the payload, which no schema
+/// Who sent a command (Windlet.Ui#48): the edge's SenderId and SenderKind ride on the payload, which no schema
 /// declares, and every event the command appends records them in its metadata as sender-id and sender-kind.
 /// </summary>
 public class SenderTests
@@ -42,7 +42,7 @@ public class SenderTests
     {
         _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/onboard-individual.json",
             new Dictionary<string, dynamic?> { ["SenderId"] = "CORR-PORT-001", ["SenderKind"] = "agent", ["SenderKey"] = "k-2", ["SenderKeyLabel"] = "ci runner" }, At));
-        Assert.That(Events.Select(e => (e.Metadata[Sender.KeyKey], e.Metadata[Sender.KeyLabelKey])), Is.All.EqualTo(("k-2", "ci runner")), "spec#311");
+        Assert.That(Events.Select(e => (e.Metadata[Sender.KeyKey], e.Metadata[Sender.KeyLabelKey])), Is.All.EqualTo(("k-2", "ci runner")), "Windlet.Ui#184");
 
         var before = Events.Count;
         var refused = Assert.Throws<ArgumentException>(() => _sut.Process(Helpers.BuildCloudRequest("./PayloadSamples/generate-api-key.json",

@@ -2,7 +2,7 @@ using Evento;
 
 namespace Domain.Commands;
 
-/// <summary>A refund or a dispute's withdrawal the provider told (behavioralstate/spec#203), relayed from its verified webhook. The same Ref again counts once.</summary>
+/// <summary>A refund or a dispute's withdrawal the provider told (Windlet.Ui#96), relayed from its verified webhook. The same Ref again counts once.</summary>
 public class RecordCashTakenBack : Command
 {
     public string TenantId { get; set; } = string.Empty;

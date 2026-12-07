@@ -10,7 +10,7 @@ using Evento;
 namespace Domain.Aggregates;
 
 /// <summary>
-/// The account (tenant) of either kind of identity (behavioralstate/spec#123, decisions 1 and 5): a person's, keyed by their
+/// The account (tenant) of either kind of identity (Windlet.Ui#23, decisions 1 and 5): a person's, keyed by their
 /// sign-in's subject, or a workspace's, keyed by the id the platform minted. Onboarded once, holding the legal entity its
 /// invoices name, its API keys up to <see cref="MaxKeys"/> (a person's: a workspace takes none here), its support thread, and closed for good. Every guard is a
 /// silent no-op: the edge refuses in words first, and what reaches here that cannot apply is not domain history.
@@ -180,7 +180,7 @@ public class ManagingAccount : AggregateBase
     }
 
     /// <summary>
-    /// One object's own value of how long it is kept (spec#390), for the upload the key holds now: a key stored again since is another
+    /// One object's own value of how long it is kept (Windlet.Ui#248), for the upload the key holds now: a key stored again since is another
     /// object, which keeps none of it. Days or Until, never both; neither gives it back to the account's value. The same value again records nothing,
     /// and nor does a command stamped at or before the value held, so a redelivered older one never undoes a later one.
     /// </summary>
@@ -214,7 +214,7 @@ public class ManagingAccount : AggregateBase
         RaiseEvent(new OutputFailureRecordedV1(cmd.Order, reason, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));
     }
 
-    /// <summary>A key is a person's: a workspace takes none through these commands (spec#200 slice 6 gives it a shared key of its own).</summary>
+    /// <summary>A key is a person's: a workspace takes none through these commands (Windlet.Ui#93 slice 6 gives it a shared key of its own).</summary>
     private bool TakesKeys => _identity is { Kind: AccountKind.Individual } && !_isClosed;
 
     /// <summary>Opens a person's account once: a redelivery, or a second sign-in, finds it open and adds nothing. An email that is not one is dropped; the account still opens.</summary>
@@ -280,7 +280,7 @@ public class ManagingAccount : AggregateBase
     }
 
     /// <summary>
-    /// One of the account's own settings (behavioralstate/spec#148 decision 9), each its own timeline: a value it already
+    /// One of the account's own settings (Windlet.Ui#47 decision 9), each its own timeline: a value it already
     /// holds, or a command stamped at or before that setting's last change, appends nothing; a closed account takes none.
     /// What a setting means and the values it takes are the edge's catalogue, which refuses in words first.
     /// </summary>
@@ -393,7 +393,7 @@ public class ManagingAccount : AggregateBase
     }
 
     /// <summary>
-    /// The email a person is due when a node of their own account sits idle (spec#333), or null when none is: an account that is not a
+    /// The email a person is due when a node of their own account sits idle (Windlet.Ui#204), or null when none is: an account that is not a
     /// person's (a workspace's people are emailed by its own aggregate), closed, with no address, already emailed or refused for this
     /// stretch, or a command that names no node or a stretch that has not begun. The Worker sends it and hands what came of it to
     /// <see cref="RecordIdleNodeEmail"/>.
@@ -432,7 +432,7 @@ public class ManagingAccount : AggregateBase
 
     /// <summary>
     /// A key minted on the account page, added beside those the account holds. A closed account takes none, and a workspace takes
-    /// none (its shared key is spec#200 slice 6). Idempotent on the hash, held now or ever; an account at <see cref="MaxKeys"/>
+    /// none (its shared key is Windlet.Ui#93 slice 6). Idempotent on the hash, held now or ever; an account at <see cref="MaxKeys"/>
     /// raises nothing. The command's stamp decides nothing: a mint and a sign-in may cross, and both keys stand.
     /// </summary>
     public void GenerateApiKey(GenerateApiKey cmd, DateTime utcNow)

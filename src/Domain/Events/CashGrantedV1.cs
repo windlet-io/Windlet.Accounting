@@ -1,8 +1,8 @@
 namespace Domain.Events;
 
 /// <summary>
-/// An administrator gave an account cash (behavioralstate/spec#203): the grant's id, its amount in whole millionths of the menu's
-/// currency, why and when. Who granted it is the metadata's sender-id and sender-kind (spec#149).
+/// An administrator gave an account cash (Windlet.Ui#96): the grant's id, its amount in whole millionths of the menu's
+/// currency, why and when. Who granted it is the metadata's sender-id and sender-kind (Windlet.Ui#48).
 /// </summary>
 public class CashGrantedV1 : Evento.Event
 {

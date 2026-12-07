@@ -1,6 +1,6 @@
 namespace Domain.Events;
 
-/// <summary>A workspace's ACCOUNT is opened (behavioralstate/spec#200), keyed by the id the platform minted: a tenant of its own, with its
+/// <summary>A workspace's ACCOUNT is opened (Windlet.Ui#93), keyed by the id the platform minted: a tenant of its own, with its
 /// name and the person who created it as its owner. Its people are beside it on the same stream id (Collaborating, as Sudio's).
 /// Modelled on Sudio's WorkspaceOnboardedV1 without the licence: Windlet bills by usage. The constructor's parameters mirror the
 /// properties, name for name: the store rebuilds an event through its constructor.</summary>

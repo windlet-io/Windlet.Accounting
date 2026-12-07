@@ -7,7 +7,7 @@ using Tests.Fakes;
 namespace Tests;
 
 /// <summary>
-/// An idle node's email (spec#333): the Worker sends what the aggregate that knows the people says is due, and that aggregate
+/// An idle node's email (Windlet.Ui#204): the Worker sends what the aggregate that knows the people says is due, and that aggregate
 /// records what came of it, once for a stretch and a person.
 /// </summary>
 public class IdleNodeEmailTests

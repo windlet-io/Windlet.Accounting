@@ -6,7 +6,7 @@ using Tests.Fakes;
 namespace Tests;
 
 /// <summary>
-/// An account's own settings, set by its person or agent on its own lane (behavioralstate/spec#148 decision 9; spec#134's
+/// An account's own settings, set by its person or agent on its own lane (Windlet.Ui#47 decision 9; Windlet.Ui#34's
 /// automatic node upgrades first): a fact on the account's stream, each setting its own timeline. Assertions read the EVENTS
 /// the repository stored.
 /// </summary>

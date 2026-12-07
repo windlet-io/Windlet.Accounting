@@ -4,7 +4,7 @@ namespace Domain.Services;
 public sealed record PaymentRefund(string TenantId, string PaymentRef, long? Amount, string RefundId, string Reason);
 
 /// <summary>
-/// The payment provider, as this component calls it (behavioralstate/spec#203): passed to the handler, never kept on an aggregate. A failure is the
+/// The payment provider, as this component calls it (Windlet.Ui#96): passed to the handler, never kept on an aggregate. A failure is the
 /// adapter's to log: nothing is recorded for a refund until the provider's webhook tells it, and an administrator asks again under the same id.
 /// </summary>
 public interface IPaymentProvider

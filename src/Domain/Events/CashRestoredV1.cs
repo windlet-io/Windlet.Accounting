@@ -1,7 +1,7 @@
 namespace Domain.Events;
 
 /// <summary>
-/// Cash taken back that came back to an account (behavioralstate/spec#203), a dispute won or a refund that failed: the Ref it was taken back under, the
+/// Cash taken back that came back to an account (Windlet.Ui#96), a dispute won or a refund that failed: the Ref it was taken back under, the
 /// cash it restores in whole millionths before tax, why and when.
 /// </summary>
 public class CashRestoredV1 : Evento.Event

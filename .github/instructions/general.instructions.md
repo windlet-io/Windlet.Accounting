@@ -16,8 +16,8 @@ repository's own that it holds every change to, and what its reviewer reads with
 - Who sent a command is its sender, never a field of the schema or the event, only of its metadata: the edge writes `SenderId` and `SenderKind`
   (person, agent, node, admin, system) on every command from the credential, and the Worker lifts them off the payload
   before the schema reads it (`Adapter/Sender.cs`) into the command's metadata, so every event of that command carries
-  `sender-id` and `sender-kind` (behavioralstate/spec#149), and an agent's the key it was sent with, `sender-key` and
-  `sender-key-label` (the key's id and label, spec#311); a fact rebuilt for another stream's metadata copies them over.
+  `sender-id` and `sender-kind` (amarcode-studios/Windlet.Ui#48), and an agent's the key it was sent with, `sender-key` and
+  `sender-key-label` (the key's id and label, Windlet.Ui#184); a fact rebuilt for another stream's metadata copies them over.
   A sender the edge never writes (another kind, an id that is no text of 1 to 256 characters, one without the other) is
   refused by the field's name, as a schema refuses.
 - Every guard in an aggregate is a silent no-op: the edge refuses in words first, and what reaches the stream that

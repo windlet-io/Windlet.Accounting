@@ -1,7 +1,7 @@
 namespace Domain.Events;
 
 /// <summary>
-/// The legal entity the account's invoices name, set or changed (behavioralstate/spec#123, decision 1): on a workspace's
+/// The legal entity the account's invoices name, set or changed (Windlet.Ui#23, decision 1): on a workspace's
 /// account, or on a person's, a sole trader's. The whole identity, as it stands from here: an
 /// invoice reads the latest one. The constructor's parameters mirror the properties, name for name.
 /// </summary>

@@ -1,7 +1,7 @@
 namespace Domain.Events;
 
 /// <summary>A member invited a person by email; the invitation waits until <see cref="ExpiresAt"/>. <see cref="Role"/> is the role they join with,
-/// always <c>member</c> until the roles come (spec#200 decision 9).</summary>
+/// always <c>member</c> until the roles come (Windlet.Ui#93 decision 9).</summary>
 public class MemberInvitedV1 : Evento.Event
 {
     public MemberInvitedV1(string invitationId, string email, string workspaceName, string invitedBy, string? invitedByEmail, string role, DateTime invitedAt, DateTime expiresAt, IDictionary<string, string> metadata)

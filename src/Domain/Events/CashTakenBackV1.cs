@@ -1,7 +1,7 @@
 namespace Domain.Events;
 
 /// <summary>
-/// Cash the provider says left an account (behavioralstate/spec#203), a refund or a dispute's withdrawal: what the reversal is known by, the payment
+/// Cash the provider says left an account (Windlet.Ui#96), a refund or a dispute's withdrawal: what the reversal is known by, the payment
 /// it reverses, the cash it takes in whole millionths before tax, why and when. It can leave the balance negative.
 /// </summary>
 public class CashTakenBackV1 : Evento.Event

@@ -6,7 +6,7 @@ using Domain.Commands;
 namespace Domain.Services;
 
 /// <summary>
-/// The email that tells someone who runs an account's machines that one sits idle (spec#333): which node, since when, that a rented
+/// The email that tells someone who runs an account's machines that one sits idle (Windlet.Ui#204): which node, since when, that a rented
 /// machine is charged by its provider until it is deleted, and what to do. Plain text and HTML, the HTML built from escaped text only;
 /// no tracking, no image, one link, the site's own. The subject carries nothing a person typed.
 /// </summary>

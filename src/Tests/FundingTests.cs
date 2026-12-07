@@ -6,7 +6,7 @@ using Tests.Fakes;
 namespace Tests;
 
 /// <summary>
-/// An account's cash through the Worker (behavioralstate/spec#203): one stream on the tenant's id, every change of money one fact, each
+/// An account's cash through the Worker (Windlet.Ui#96): one stream on the tenant's id, every change of money one fact, each
 /// taken once by what it is for. Assertions read the EVENTS the repository stored and what a following command appends, never a field.
 /// </summary>
 public class FundingTests

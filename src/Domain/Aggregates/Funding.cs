@@ -7,7 +7,7 @@ using Evento;
 namespace Domain.Aggregates;
 
 /// <summary>
-/// An account's cash (behavioralstate/spec#203), on the id of the tenant that spends it, a person's or a workspace's, beside its
+/// An account's cash (Windlet.Ui#96), on the id of the tenant that spends it, a person's or a workspace's, beside its
 /// ManagingAccount as Collaborating sits: that stream takes nothing after close, and money can still move after it. Every change of
 /// money is one fact, in whole millionths of the menu's currency, each taken once by what it is for, so a redelivery adds nothing.
 /// Born with its first fact. The balance is what the facts add up to, and the projector's to add; a decision here reads only which
@@ -94,7 +94,7 @@ public partial class Funding : AggregateBase
 
     /// <summary>
     /// A refund or a dispute's withdrawal, once per Ref. Taken even before its payment is read here, since the provider keeps no order between its
-    /// messages, and it can leave the balance negative (spec#203's decision 13).
+    /// messages, and it can leave the balance negative (Windlet.Ui#96's decision 13).
     /// </summary>
     public void RecordTakenBack(RecordCashTakenBack cmd)
     {
@@ -120,7 +120,7 @@ public partial class Funding : AggregateBase
     }
 
     /// <summary>
-    /// What an order cost, once per Ref, whether the account is still open or not: it reads no balance and can leave it below zero (spec#203's
+    /// What an order cost, once per Ref, whether the account is still open or not: it reads no balance and can leave it below zero (Windlet.Ui#96's
     /// decision 13).
     /// </summary>
     public void Draw(DrawCash cmd)
@@ -155,7 +155,7 @@ public partial class Funding : AggregateBase
         Ensure.NotNullOrWhiteSpace(cmd.TenantId, nameof(cmd.TenantId));
         if (cmd.GrantId is null || !GrantIdShape().IsMatch(cmd.GrantId) || cmd.Amount is <= 0 or > MaxGrant) return;
         var reason = InputText.Sanitise(cmd.Reason, ReasonMaxLength);
-        // Who granted it is the sender the Worker recorded (spec#149): cash nobody granted is no fact.
+        // Who granted it is the sender the Worker recorded (Windlet.Ui#48): cash nobody granted is no fact.
         if (reason is null || !cmd.Metadata.TryGetValue("sender-id", out var by) || string.IsNullOrWhiteSpace(by)) return;
         if (_grants.Contains(cmd.GrantId)) return;
         RaiseEvent(new CashGrantedV1(cmd.GrantId, cmd.Amount, reason, CommandTime.AppliesOf(cmd.Metadata) ?? utcNow, cmd.Metadata));

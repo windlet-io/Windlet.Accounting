@@ -7,7 +7,7 @@ using Tests.Fakes;
 namespace Tests;
 
 /// <summary>
-/// A workspace (behavioralstate/spec#200) through the Worker with the in-memory repository: the people on Collaborating, the
+/// A workspace (Windlet.Ui#93) through the Worker with the in-memory repository: the people on Collaborating, the
 /// account on ManagingAccount, both under the workspace's id. Every assertion is on the recorded EVENTS.
 /// </summary>
 public class WorkspaceTests
@@ -40,7 +40,7 @@ public class WorkspaceTests
     private List<Evento.Event> Events => _repo.EventStore.TryGetValue(Workspace, out var e) ? e : [];
     private List<T> Of<T>() => Events.OfType<T>().ToList();
 
-    // ── A member's role (spec#292, Remundo's roles) ──
+    // ── A member's role (Windlet.Ui#172, Remundo's roles) ──
 
     private static Dictionary<string, dynamic?> Role(string role) => new() { ["RoleId"] = role };
 

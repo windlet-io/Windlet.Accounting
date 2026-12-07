@@ -8,7 +8,7 @@ using Evento;
 namespace Adapter;
 
 /// <summary>
-/// The shared mapping of the workspace commands (behavioralstate/spec#200). It lives outside Adapter.Mappers on purpose: the
+/// The shared mapping of the workspace commands (Windlet.Ui#93). It lives outside Adapter.Mappers on purpose: the
 /// Worker instantiates every class of that namespace as a mapper. The workspace's id is the command's CorrelationId, minted by
 /// the edge: the stream is keyed on it in its canonical lower case, and every event is stamped with the WORKSPACE as its
 /// tenant-id, whatever route the command came in on (create and accept arrive on a person's own route): the workspace's
