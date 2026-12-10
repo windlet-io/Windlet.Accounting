@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AddModelTag",
-  "description": "Records one tag on one of the account's models (Windlet.Ui#276), sent with the platform's credential by the API for the account's tag-model. A tag is 1 to 32 of a-z, 0-9, . _ and -; a model holds at most 16. A model stored by another anchor than the one it holds starts with no tags. A tag it holds already, a closed account, or a command stamped at or before that tag's last change: nothing. Produces: ModelTagAddedV1.",
+  "description": "Records one tag on one of the account's models (Windlet.Ui#276), sent with the platform's credential by the API for the account's tag-model. A tag is 1 to 32 of a-z, 0-9, . _ and -; a model holds at most 16, hidden aside, so any model can be hidden. A model stored by another anchor than the one it holds starts with no tags. A tag it holds already, a closed account, or a command stamped at or before that tag's last change: nothing. Produces: ModelTagAddedV1.",
   "type": "object",
   "properties": {
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose storage holds the model." },

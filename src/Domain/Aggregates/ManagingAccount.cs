@@ -247,7 +247,7 @@ public class ManagingAccount : AggregateBase
 
     /// <summary>
     /// One tag on one of the account's models (Windlet.Ui#276), for the anchor it was stored by: a model stored again since starts with none. At most
-    /// <see cref="ModelFacts.TagsMost"/> held at once. A tag held already, or a command stamped at or before that tag's last change, records nothing, so
+    /// <see cref="ModelFacts.TagsMost"/> held at once, <see cref="ModelFacts.HiddenTag"/> aside. A tag held already, or a command stamped at or before that tag's last change, records nothing, so
     /// a redelivered older one never undoes a later one and two tags sent at once both hold. An upload's anchor counts only while its AnchorKey, a file
     /// of the folder, still holds that upload, and over another anchor held only once that one's file no longer holds its upload or was stored before
     /// this one's, never at the same time; an order's only for its own output. So a late command for a model stored before never wipes what the one stored since holds.
@@ -261,7 +261,7 @@ public class ManagingAccount : AggregateBase
         if (HeldOf(cmd.Model, cmd.Anchor) is { } said)
         {
             if (said.Tags.TryGetValue(cmd.Tag, out var held) && (held.Held || at <= held.At)) return;
-            if (said.Tags.Count(t => t.Value.Held) >= ModelFacts.TagsMost) return;
+            if (cmd.Tag != ModelFacts.HiddenTag && said.Tags.Count(t => t.Value.Held && t.Key != ModelFacts.HiddenTag) >= ModelFacts.TagsMost) return;
         }
         RaiseEvent(new ModelTagAddedV1(cmd.Model, cmd.Anchor, cmd.AnchorKey, cmd.Tag, at, cmd.Metadata));
     }

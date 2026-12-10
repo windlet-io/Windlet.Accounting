@@ -642,16 +642,20 @@ public class ManagingAccountTests
         Tag("remove-model-tag", "t0", at.AddMinutes(1));
         Tag("add-model-tag", "t16", at.AddMinutes(2));
         Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(17), "one taken off leaves room for another");
+        Tag("add-model-tag", "hidden", at.AddMinutes(2).AddSeconds(1));
+        Assert.That(Of<ModelTagAddedV1>().Last().Tag, Is.EqualTo("hidden"), "hidden does not count, so a model of 16 tags can be hidden");
+        Tag("add-model-tag", "t17", at.AddMinutes(2).AddSeconds(2));
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(18), "nor does it give room for a 17th");
 
         var bare = Bare();
         foreach (var tag in new[] { "Synion", "a=b", "a:b", "", new string('a', 33), "with space", "v5\n" }) Tag("add-model-tag", tag, at.AddMinutes(3), model: "models/x/", worker: bare);
         foreach (var model in new[] { "models/x", "/models/x/", "models//x/", "models/../x/", "models\\x/", "/" }) Tag("add-model-tag", "ok", at.AddMinutes(3), model: model, worker: bare);
         Tag("add-model-tag", "ok", at.AddMinutes(3), model: "models/x/", anchor: "", worker: bare);
         Name(new string('n', 81), at.AddMinutes(3), model: "models/x/", worker: bare);
-        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(17));
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(18));
         Assert.That(Of<ModelNameSetV1>(), Is.Empty);
         Tag("add-model-tag", new string('a', 32), at.AddMinutes(3), model: "orders/o-1/", anchor: "o-1", worker: bare);
-        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(18));
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(19));
     }
 
     [Test]

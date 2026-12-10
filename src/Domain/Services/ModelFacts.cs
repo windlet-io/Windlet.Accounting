@@ -13,6 +13,9 @@ public static partial class ModelFacts
     public const int AnchorMaxLength = 64;
     public const int TagMaxLength = 32;
     public const int TagsMost = 16;
+
+    /// <summary>The tag that hides a model (Windlet.Ui#276): it does not count toward <see cref="TagsMost"/>, so any model can be hidden.</summary>
+    public const string HiddenTag = "hidden";
     public const int NameMaxLength = 80;
 
     [GeneratedRegex(@"\A[a-z0-9._-]{1,32}\z")]
