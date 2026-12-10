@@ -8,6 +8,7 @@ namespace Domain.Services;
 /// </summary>
 public static partial class ModelFacts
 {
+    public const string OrdersPrefix = "orders/";
     public const int ModelMaxLength = 1100;
     public const int AnchorMaxLength = 64;
     public const int TagMaxLength = 32;
