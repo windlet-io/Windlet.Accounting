@@ -250,7 +250,7 @@ public class ManagingAccount : AggregateBase
     /// <see cref="ModelFacts.TagsMost"/> held at once. A tag held already, or a command stamped at or before that tag's last change, records nothing, so
     /// a redelivered older one never undoes a later one and two tags sent at once both hold. An upload's anchor counts only while its AnchorKey, a file
     /// of the folder, still holds that upload, and over another anchor held only once that one's file no longer holds its upload or was stored before
-    /// this one's; an order's only for its own output. So a late command for a model stored before never wipes what the one stored since holds.
+    /// this one's, never at the same time; an order's only for its own output. So a late command for a model stored before never wipes what the one stored since holds.
     /// </summary>
     public void AddModelTag(AddModelTag cmd, DateTime utcNow)
     {
