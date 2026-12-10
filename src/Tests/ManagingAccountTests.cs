@@ -580,6 +580,14 @@ public class ManagingAccountTests
         Name("Full 154", at.AddMinutes(1), anchor: UploadB);
         Assert.That(Of<ModelTagAddedV1>().Select(e => e.Anchor), Is.EqualTo(new[] { UploadA, UploadB }));
         Assert.That(Of<ModelNameSetV1>().Select(e => e.Anchor), Is.EqualTo(new[] { UploadA, UploadB }));
+
+        Tag("add-model-tag", "late", at.AddSeconds(30));
+        Name("Late", at.AddSeconds(30));
+        Tag("add-model-tag", "late", at.AddMinutes(1));
+        Assert.That(Of<ModelTagAddedV1>().Select(e => e.Anchor), Is.EqualTo(new[] { UploadA, UploadB }), "a late command for the model stored before records nothing");
+        Assert.That(Of<ModelNameSetV1>(), Has.Count.EqualTo(2));
+        Tag("add-model-tag", "synion", at.AddMinutes(2), anchor: UploadB);
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(2), "and what the model stored since holds stands");
     }
 
     [Test]
@@ -594,7 +602,7 @@ public class ManagingAccountTests
         Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(17), "one taken off leaves room for another");
 
         var bare = Bare();
-        foreach (var tag in new[] { "Synion", "a=b", "a:b", "", new string('a', 33), "with space" }) Tag("add-model-tag", tag, at.AddMinutes(3), model: "models/x/", worker: bare);
+        foreach (var tag in new[] { "Synion", "a=b", "a:b", "", new string('a', 33), "with space", "v5\n" }) Tag("add-model-tag", tag, at.AddMinutes(3), model: "models/x/", worker: bare);
         foreach (var model in new[] { "models/x", "/models/x/", "models//x/", "models/../x/", "models\\x/", "/" }) Tag("add-model-tag", "ok", at.AddMinutes(3), model: model, worker: bare);
         Tag("add-model-tag", "ok", at.AddMinutes(3), model: "models/x/", anchor: "", worker: bare);
         Name(new string('n', 81), at.AddMinutes(3), model: "models/x/", worker: bare);

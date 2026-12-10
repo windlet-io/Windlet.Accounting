@@ -14,7 +14,7 @@ public static partial class ModelFacts
     public const int TagsMost = 16;
     public const int NameMaxLength = 80;
 
-    [GeneratedRegex("^[a-z0-9._-]{1,32}$")]
+    [GeneratedRegex(@"\A[a-z0-9._-]{1,32}\z")]
     private static partial Regex TagPattern();
 
     public static bool IsTag(string? tag) => tag is not null && TagPattern().IsMatch(tag);
