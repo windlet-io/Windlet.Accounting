@@ -200,6 +200,15 @@ public class Worker
                 case SetObjectKeep setKeep:
                     aggregate = OnAccount(setKeep.Metadata["$correlationId"], nameof(SetObjectKeep), a => a.SetObjectKeep(setKeep, _options.UtcNow()));
                     break;
+                case AddModelTag addTag:
+                    aggregate = OnAccount(addTag.Metadata["$correlationId"], nameof(AddModelTag), a => a.AddModelTag(addTag, _options.UtcNow()));
+                    break;
+                case RemoveModelTag removeTag:
+                    aggregate = OnAccount(removeTag.Metadata["$correlationId"], nameof(RemoveModelTag), a => a.RemoveModelTag(removeTag, _options.UtcNow()));
+                    break;
+                case SetModelName setName:
+                    aggregate = OnAccount(setName.Metadata["$correlationId"], nameof(SetModelName), a => a.SetModelName(setName, _options.UtcNow()));
+                    break;
                 case RecordOutputFailure recordFailure:
                     aggregate = OnAccount(recordFailure.Metadata["$correlationId"], nameof(RecordOutputFailure), a => a.RecordOutputFailure(recordFailure, _options.UtcNow()));
                     break;

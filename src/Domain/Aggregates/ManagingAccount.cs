@@ -37,6 +37,17 @@ public class ManagingAccount : AggregateBase
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Value, DateTime SetAt)> _settings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (bool Held, DateTime At)> _modelKeys = new(StringComparer.Ordinal);
+    /// <summary>What the account said of each of its models (Windlet.Ui#276), for the anchor it was said for: each tag held or taken off, and its name, with when.</summary>
+    private readonly Dictionary<string, ModelSaid> _models = new(StringComparer.Ordinal);
+
+    private sealed class ModelSaid(string anchor)
+    {
+        public string Anchor { get; } = anchor;
+        public Dictionary<string, (bool Held, DateTime At)> Tags { get; } = new(StringComparer.Ordinal);
+        public DateTime NamedAt { get; set; } = DateTime.MinValue;
+        public string? Name { get; set; }
+        public bool Named { get; set; }
+    }
     public long StoredBytes => _objects.Values.Sum(o => o.Bytes);
     public const int KeyMaxLength = 256;
     /// <summary>The most days an object's own value keeps it, counted from when it was stored, as storage.keep_days allows.</summary>
@@ -74,6 +85,9 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<TenantSettingSetV1>(evt => _settings[evt.Name] = (evt.Value, evt.SetAt));
         RegisterTransition<ModelProviderKeySetV1>(evt => _modelKeys[evt.Provider] = (true, evt.SetAt));
         RegisterTransition<ModelProviderKeyClearedV1>(evt => _modelKeys[evt.Provider] = (false, evt.ClearedAt));
+        RegisterTransition<ModelTagAddedV1>(evt => SaidOf(evt.Model, evt.Anchor).Tags[evt.Tag] = (true, evt.AddedAt));
+        RegisterTransition<ModelTagRemovedV1>(evt => SaidOf(evt.Model, evt.Anchor).Tags[evt.Tag] = (false, evt.RemovedAt));
+        RegisterTransition<ModelNameSetV1>(Apply);
     }
 
     public static ManagingAccount Create() => new();
@@ -194,6 +208,68 @@ public class ManagingAccount : AggregateBase
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (at <= held.SetAt || held.Days == cmd.Days && held.Until == until) return;
         RaiseEvent(new ObjectKeepSetV1(cmd.Key!, cmd.Days, until, at, cmd.Metadata));
+    }
+
+    private ModelSaid SaidOf(string model, string anchor)
+    {
+        if (_models.TryGetValue(model, out var said) && said.Anchor == anchor) return said;
+        return _models[model] = new ModelSaid(anchor);
+    }
+
+    private void Apply(ModelNameSetV1 evt)
+    {
+        var said = SaidOf(evt.Model, evt.Anchor);
+        (said.Name, said.Named, said.NamedAt) = (evt.Name, true, evt.SetAt);
+    }
+
+    private ModelSaid? HeldOf(string model, string anchor) => _models.TryGetValue(model, out var said) && said.Anchor == anchor ? said : null;
+
+    private bool TakesModel(string? model, string? anchor) => _identity != null && !_isClosed && ModelFacts.IsModel(model) && ModelFacts.IsAnchor(anchor);
+
+    /// <summary>
+    /// One tag on one of the account's models (Windlet.Ui#276), for the anchor it was stored by: a model stored again since starts with none. At most
+    /// <see cref="ModelFacts.TagsMost"/> held at once. A tag held already, or a command stamped at or before that tag's last change, records nothing, so
+    /// a redelivered older one never undoes a later one and two tags sent at once both hold.
+    /// </summary>
+    public void AddModelTag(AddModelTag cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!TakesModel(cmd.Model, cmd.Anchor) || !ModelFacts.IsTag(cmd.Tag)) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (HeldOf(cmd.Model, cmd.Anchor) is { } said)
+        {
+            if (said.Tags.TryGetValue(cmd.Tag, out var held) && (held.Held || at <= held.At)) return;
+            if (said.Tags.Count(t => t.Value.Held) >= ModelFacts.TagsMost) return;
+        }
+        RaiseEvent(new ModelTagAddedV1(cmd.Model, cmd.Anchor, cmd.Tag, at, cmd.Metadata));
+    }
+
+    /// <summary>One tag taken off one of the account's models (Windlet.Ui#276): a tag it does not hold, or a command stamped at or before that tag's last change, records nothing.</summary>
+    public void RemoveModelTag(RemoveModelTag cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!TakesModel(cmd.Model, cmd.Anchor) || !ModelFacts.IsTag(cmd.Tag)) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (HeldOf(cmd.Model, cmd.Anchor) is not { } said || !said.Tags.TryGetValue(cmd.Tag, out var held) || !held.Held || at <= held.At) return;
+        RaiseEvent(new ModelTagRemovedV1(cmd.Model, cmd.Anchor, cmd.Tag, at, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// A person's name for one of the account's models (Windlet.Ui#276), or none to give it back the name made for it; recorded even when none was
+    /// given before, since it then stands over a name the market held for one of its files. The name it holds, or a command stamped at or before its last name, records nothing.
+    /// </summary>
+    public void SetModelName(SetModelName cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!TakesModel(cmd.Model, cmd.Anchor)) return;
+        string? name = null;
+        if (cmd.Name is { } raw && raw.Trim().Length > 0 && (name = InputText.Sanitise(raw, ModelFacts.NameMaxLength)) is null) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (HeldOf(cmd.Model, cmd.Anchor) is { Named: true } said && (at <= said.NamedAt || said.Name == name)) return;
+        RaiseEvent(new ModelNameSetV1(cmd.Model, cmd.Anchor, name, at, cmd.Metadata));
     }
 
     public void RecordObjectDeleted(RecordObjectDeleted cmd, DateTime utcNow)

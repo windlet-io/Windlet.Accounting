@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SetModelName",
+  "description": "Records a person's name for one of the account's models (Windlet.Ui#276), sent with the platform's credential by the API for the account's name-model; Name null or blank gives it back the name made for it. At most 80 characters once trimmed. The name it holds already, a closed account, or a command stamped at or before its last name: nothing. Produces: ModelNameSetV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose storage holds the model." },
+    "Model": { "type": "string", "pattern": "^[^/].*/$", "minLength": 2, "maxLength": 1100, "description": "The model: its folder, an account-relative prefix ending in /, such as orders/<order>/peft-epoch-1/ or models/synion/x/." },
+    "Anchor": { "type": "string", "pattern": "^\\S+$", "minLength": 1, "maxLength": 64, "description": "What stored the model: its order, or the upload of the file that makes the folder a model. A folder stored again is another model, which this does not touch." },
+    "Name": { "type": ["string", "null"], "maxLength": 200, "description": "The name, at most 80 characters once trimmed; null or blank for the name made for it." }
+  },
+  "required": ["TenantId", "Model", "Anchor"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "platform"
+}

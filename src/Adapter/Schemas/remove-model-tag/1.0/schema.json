@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RemoveModelTag",
+  "description": "Takes one tag off one of the account's models (Windlet.Ui#276), sent with the platform's credential by the API for the account's untag-model. A tag the model does not hold, a closed account, or a command stamped at or before that tag's last change: nothing. Produces: ModelTagRemovedV1.",
+  "type": "object",
+  "properties": {
+    "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose storage holds the model." },
+    "Model": { "type": "string", "pattern": "^[^/].*/$", "minLength": 2, "maxLength": 1100, "description": "The model: its folder, an account-relative prefix ending in /, such as orders/<order>/peft-epoch-1/ or models/synion/x/." },
+    "Anchor": { "type": "string", "pattern": "^\\S+$", "minLength": 1, "maxLength": 64, "description": "What stored the model: its order, or the upload of the file that makes the folder a model. A folder stored again is another model, which this does not touch." },
+    "Tag": { "type": "string", "pattern": "^[a-z0-9._-]{1,32}$", "description": "The tag." }
+  },
+  "required": ["TenantId", "Model", "Anchor", "Tag"],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "platform"
+}

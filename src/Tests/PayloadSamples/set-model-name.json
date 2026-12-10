@@ -1,0 +1,14 @@
+{
+  "id": "a5000000-0000-4000-8000-000000000006",
+  "time": "2026-12-10T10:00:00.000Z",
+  "type": "SetModelName",
+  "source": "accounting",
+  "dataSchema": "set-model-name/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "Model": "models/synion/full154-epoch-3/",
+    "Anchor": "0123456789abcdef0123456789abcdef",
+    "Name": "Synion full 154, epoch 3"
+  }
+}

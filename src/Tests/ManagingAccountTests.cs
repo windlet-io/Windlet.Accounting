@@ -541,4 +541,94 @@ public class ManagingAccountTests
         Stored(new string('b', 256), 1, UploadA);
         Assert.That(Of<ObjectStoredV1>().Select(e => e.Key.Length), Is.EqualTo(new[] { 256 }));
     }
+
+    private const string Model = "models/synion/full154-epoch-3/";
+
+    private void Tag(string sample, string tag, DateTime at, string model = Model, string anchor = UploadA, Worker? worker = null) =>
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest($"./PayloadSamples/{sample}.json", new Dictionary<string, dynamic?> { ["Model"] = model, ["Anchor"] = anchor, ["Tag"] = tag }, at));
+    private void Name(string? name, DateTime at, string model = Model, string anchor = UploadA, Worker? worker = null) =>
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/set-model-name.json", new Dictionary<string, dynamic?> { ["Model"] = model, ["Anchor"] = anchor, ["Name"] = name }, at));
+
+    [Test]
+    public void A_models_tags_are_added_and_taken_off_once_each_and_an_older_command_never_undoes_a_later_one()
+    {
+        Onboard();
+        var at = OnboardedAt.AddHours(5);
+        Tag("add-model-tag", "synion", at);
+        Tag("add-model-tag", "synion", at.AddMinutes(1));
+        Tag("add-model-tag", "v5", at.AddMinutes(1));
+        Tag("remove-model-tag", "candidate", at.AddMinutes(2));
+        Tag("remove-model-tag", "synion", at.AddMinutes(3));
+        Tag("remove-model-tag", "synion", at.AddMinutes(4));
+        Tag("add-model-tag", "synion", at.AddMinutes(2));
+        Assert.That(Of<ModelTagAddedV1>().Select(e => (e.Model, e.Anchor, e.Tag, e.AddedAt)), Is.EqualTo(new[] { (Model, UploadA, "synion", at), (Model, UploadA, "v5", at.AddMinutes(1)) }));
+        Assert.That(Of<ModelTagRemovedV1>().Select(e => (e.Tag, e.RemovedAt)), Is.EqualTo(new[] { ("synion", at.AddMinutes(3)) }), "a tag not held is not taken off, and a tag added before it was taken off is a redelivery");
+        Tag("add-model-tag", "synion", at.AddMinutes(5));
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public void A_model_stored_again_by_another_anchor_starts_with_no_tags_and_no_name()
+    {
+        Onboard();
+        var at = OnboardedAt.AddHours(5);
+        Tag("add-model-tag", "synion", at);
+        Name("Full 154", at);
+        Tag("remove-model-tag", "synion", at.AddMinutes(1), anchor: UploadB);
+        Assert.That(Of<ModelTagRemovedV1>(), Is.Empty, "the model stored again holds no tag to take off");
+        Tag("add-model-tag", "synion", at.AddMinutes(1), anchor: UploadB);
+        Name("Full 154", at.AddMinutes(1), anchor: UploadB);
+        Assert.That(Of<ModelTagAddedV1>().Select(e => e.Anchor), Is.EqualTo(new[] { UploadA, UploadB }));
+        Assert.That(Of<ModelNameSetV1>().Select(e => e.Anchor), Is.EqualTo(new[] { UploadA, UploadB }));
+    }
+
+    [Test]
+    public void A_model_holds_at_most_16_tags_and_a_bad_tag_model_or_anchor_records_nothing()
+    {
+        Onboard();
+        var at = OnboardedAt.AddHours(5);
+        for (var i = 0; i < 17; i++) Tag("add-model-tag", $"t{i}", at.AddSeconds(i));
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(16));
+        Tag("remove-model-tag", "t0", at.AddMinutes(1));
+        Tag("add-model-tag", "t16", at.AddMinutes(2));
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(17), "one taken off leaves room for another");
+
+        var bare = Bare();
+        foreach (var tag in new[] { "Synion", "a=b", "a:b", "", new string('a', 33), "with space" }) Tag("add-model-tag", tag, at.AddMinutes(3), model: "models/x/", worker: bare);
+        foreach (var model in new[] { "models/x", "/models/x/", "models//x/", "models/../x/", "models\\x/", "/" }) Tag("add-model-tag", "ok", at.AddMinutes(3), model: model, worker: bare);
+        Tag("add-model-tag", "ok", at.AddMinutes(3), model: "models/x/", anchor: "", worker: bare);
+        Name(new string('n', 81), at.AddMinutes(3), model: "models/x/", worker: bare);
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(17));
+        Assert.That(Of<ModelNameSetV1>(), Is.Empty);
+        Tag("add-model-tag", new string('a', 32), at.AddMinutes(3), model: "orders/o-1/", anchor: "o-1", worker: bare);
+        Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(18));
+    }
+
+    [Test]
+    public void A_models_name_is_set_given_back_and_recorded_given_back_even_when_none_was_set()
+    {
+        Onboard();
+        var at = OnboardedAt.AddHours(5);
+        Name(null, at);
+        Name("  ", at.AddMinutes(1));
+        Name("  Full 154\u0007 ", at.AddMinutes(2));
+        Name("Full 154", at.AddMinutes(3));
+        Name("Other", at.AddMinutes(1));
+        Name(null, at.AddMinutes(4));
+        Assert.That(Of<ModelNameSetV1>().Select(e => (e.Name, e.SetAt)), Is.EqualTo(new[] { ((string?)null, at), ("Full 154", at.AddMinutes(2)), (null, at.AddMinutes(4)) }),
+            "none stands over a name the market held for one of its files, so it is recorded first time too");
+    }
+
+    [Test]
+    public void A_closed_or_unknown_account_takes_no_tag_and_no_name()
+    {
+        Tag("add-model-tag", "synion", OnboardedAt.AddHours(5));
+        Assert.That(_repo.EventStore, Is.Empty);
+        Onboard();
+        Close();
+        Tag("add-model-tag", "synion", ClosedAt.AddHours(1));
+        Name("Full", ClosedAt.AddHours(1));
+        Assert.That(Of<ModelTagAddedV1>(), Is.Empty);
+        Assert.That(Of<ModelNameSetV1>(), Is.Empty);
+    }
 }

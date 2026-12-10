@@ -1,0 +1,14 @@
+{
+  "id": "a5000000-0000-4000-8000-000000000005",
+  "time": "2026-12-10T10:00:00.000Z",
+  "type": "RemoveModelTag",
+  "source": "accounting",
+  "dataSchema": "remove-model-tag/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "TenantId": "CORR-PORT-001",
+    "Model": "models/synion/full154-epoch-3/",
+    "Anchor": "0123456789abcdef0123456789abcdef",
+    "Tag": "synion"
+  }
+}
