@@ -32,7 +32,7 @@ public class ManagingAccount : AggregateBase
     private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
     /// <summary>Every key hash the account has held: a command redelivered for one of them is the same command again, whatever came since.</summary>
     private readonly HashSet<string> _keysHeld = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (long Bytes, string Upload, int? Days, DateTime? Until, DateTime SetAt)> _objects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Bytes, string Upload, int? Days, DateTime? Until, DateTime SetAt, DateTime StoredAt)> _objects = new(StringComparer.Ordinal);
     private readonly HashSet<string> _uploads = new(StringComparer.Ordinal);
     private readonly HashSet<string> _failedOutputs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Value, DateTime SetAt)> _settings = new(StringComparer.Ordinal);
@@ -40,9 +40,10 @@ public class ManagingAccount : AggregateBase
     /// <summary>What the account said of each of its models (Windlet.Ui#276), for the anchor it was said for: each tag held or taken off, and its name, with when.</summary>
     private readonly Dictionary<string, ModelSaid> _models = new(StringComparer.Ordinal);
 
-    private sealed class ModelSaid(string anchor)
+    private sealed class ModelSaid(string anchor, string? anchorKey)
     {
         public string Anchor { get; } = anchor;
+        public string? AnchorKey { get; set; } = anchorKey;
         public Dictionary<string, (bool Held, DateTime At)> Tags { get; } = new(StringComparer.Ordinal);
         public DateTime NamedAt { get; set; } = DateTime.MinValue;
         public string? Name { get; set; }
@@ -85,8 +86,8 @@ public class ManagingAccount : AggregateBase
         RegisterTransition<TenantSettingSetV1>(evt => _settings[evt.Name] = (evt.Value, evt.SetAt));
         RegisterTransition<ModelProviderKeySetV1>(evt => _modelKeys[evt.Provider] = (true, evt.SetAt));
         RegisterTransition<ModelProviderKeyClearedV1>(evt => _modelKeys[evt.Provider] = (false, evt.ClearedAt));
-        RegisterTransition<ModelTagAddedV1>(evt => SaidOf(evt.Model, evt.Anchor).Tags[evt.Tag] = (true, evt.AddedAt));
-        RegisterTransition<ModelTagRemovedV1>(evt => SaidOf(evt.Model, evt.Anchor).Tags[evt.Tag] = (false, evt.RemovedAt));
+        RegisterTransition<ModelTagAddedV1>(evt => SaidOf(evt.Model, evt.Anchor, evt.AnchorKey).Tags[evt.Tag] = (true, evt.AddedAt));
+        RegisterTransition<ModelTagRemovedV1>(evt => SaidOf(evt.Model, evt.Anchor, evt.AnchorKey).Tags[evt.Tag] = (false, evt.RemovedAt));
         RegisterTransition<ModelNameSetV1>(Apply);
     }
 
@@ -170,7 +171,7 @@ public class ManagingAccount : AggregateBase
 
     private void Apply(ObjectStoredV1 evt)
     {
-        _objects[evt.Key] = (evt.Bytes, evt.Upload, null, null, DateTime.MinValue);
+        _objects[evt.Key] = (evt.Bytes, evt.Upload, null, null, DateTime.MinValue, evt.StoredAt);
         _uploads.Add(evt.Upload);
     }
 
@@ -210,46 +211,59 @@ public class ManagingAccount : AggregateBase
         RaiseEvent(new ObjectKeepSetV1(cmd.Key!, cmd.Days, until, at, cmd.Metadata));
     }
 
-    private ModelSaid SaidOf(string model, string anchor)
+    private ModelSaid SaidOf(string model, string anchor, string? anchorKey)
     {
-        if (_models.TryGetValue(model, out var said) && said.Anchor == anchor) return said;
-        return _models[model] = new ModelSaid(anchor);
+        if (!_models.TryGetValue(model, out var said) || said.Anchor != anchor) return _models[model] = new ModelSaid(anchor, anchorKey);
+        said.AnchorKey = anchorKey;
+        return said;
     }
 
     private void Apply(ModelNameSetV1 evt)
     {
-        var said = SaidOf(evt.Model, evt.Anchor);
+        var said = SaidOf(evt.Model, evt.Anchor, evt.AnchorKey);
         (said.Name, said.Named, said.NamedAt) = (evt.Name, true, evt.SetAt);
     }
 
     private ModelSaid? HeldOf(string model, string anchor) => _models.TryGetValue(model, out var said) && said.Anchor == anchor ? said : null;
 
-    private bool TakesModel(string? model, string? anchor) =>
-        _identity != null && !_isClosed && ModelFacts.IsModel(model) && ModelFacts.IsAnchor(anchor) && Anchors(model!, anchor!);
+    private bool TakesModel(string? model, string? anchor, string? anchorKey) =>
+        _identity != null && !_isClosed && ModelFacts.IsModel(model) && ModelFacts.IsAnchor(anchor) && Anchors(model!, anchor!, anchorKey);
 
-    private bool Anchors(string model, string anchor) =>
-        model.StartsWith(ModelFacts.OrdersPrefix, StringComparison.Ordinal)
-            ? model.StartsWith($"{ModelFacts.OrdersPrefix}{anchor}/", StringComparison.Ordinal)
-            : _objects.Any(o => o.Value.Upload == anchor && o.Key.StartsWith(model, StringComparison.Ordinal) && o.Key.IndexOf('/', model.Length) < 0);
+    private bool Anchors(string model, string anchor, string? anchorKey)
+    {
+        if (model.StartsWith(ModelFacts.OrdersPrefix, StringComparison.Ordinal)) return anchorKey is null && model.StartsWith($"{ModelFacts.OrdersPrefix}{anchor}/", StringComparison.Ordinal);
+        if (!Holds(model, anchor, anchorKey, out var stored)) return false;
+        if (!_models.TryGetValue(model, out var said) || said.Anchor == anchor) return true;
+        return !Holds(model, said.Anchor, said.AnchorKey, out var heldStored) || stored > heldStored;
+    }
+
+    private bool Holds(string model, string anchor, string? key, out DateTime storedAt)
+    {
+        storedAt = default;
+        if (key is null || !key.StartsWith(model, StringComparison.Ordinal) || key.IndexOf('/', model.Length) >= 0 || !_objects.TryGetValue(key, out var held) || held.Upload != anchor) return false;
+        storedAt = held.StoredAt;
+        return true;
+    }
 
     /// <summary>
     /// One tag on one of the account's models (Windlet.Ui#276), for the anchor it was stored by: a model stored again since starts with none. At most
     /// <see cref="ModelFacts.TagsMost"/> held at once. A tag held already, or a command stamped at or before that tag's last change, records nothing, so
-    /// a redelivered older one never undoes a later one and two tags sent at once both hold. An upload's anchor counts only while a file of the folder
-    /// still holds that upload, and an order's only for its own output, so a late command for a model stored before never wipes what the one stored since holds.
+    /// a redelivered older one never undoes a later one and two tags sent at once both hold. An upload's anchor counts only while its AnchorKey, a file
+    /// of the folder, still holds that upload, and over another anchor held only once that one's file no longer holds its upload or was stored before
+    /// this one's; an order's only for its own output. So a late command for a model stored before never wipes what the one stored since holds.
     /// </summary>
     public void AddModelTag(AddModelTag cmd, DateTime utcNow)
     {
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
-        if (!TakesModel(cmd.Model, cmd.Anchor) || !ModelFacts.IsTag(cmd.Tag)) return;
+        if (!TakesModel(cmd.Model, cmd.Anchor, cmd.AnchorKey) || !ModelFacts.IsTag(cmd.Tag)) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (HeldOf(cmd.Model, cmd.Anchor) is { } said)
         {
             if (said.Tags.TryGetValue(cmd.Tag, out var held) && (held.Held || at <= held.At)) return;
             if (said.Tags.Count(t => t.Value.Held) >= ModelFacts.TagsMost) return;
         }
-        RaiseEvent(new ModelTagAddedV1(cmd.Model, cmd.Anchor, cmd.Tag, at, cmd.Metadata));
+        RaiseEvent(new ModelTagAddedV1(cmd.Model, cmd.Anchor, cmd.AnchorKey, cmd.Tag, at, cmd.Metadata));
     }
 
     /// <summary>One tag taken off one of the account's models (Windlet.Ui#276): a tag it does not hold, or a command stamped at or before that tag's last change, records nothing.</summary>
@@ -257,10 +271,10 @@ public class ManagingAccount : AggregateBase
     {
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
-        if (!TakesModel(cmd.Model, cmd.Anchor) || !ModelFacts.IsTag(cmd.Tag)) return;
+        if (!TakesModel(cmd.Model, cmd.Anchor, cmd.AnchorKey) || !ModelFacts.IsTag(cmd.Tag)) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (HeldOf(cmd.Model, cmd.Anchor) is not { } said || !said.Tags.TryGetValue(cmd.Tag, out var held) || !held.Held || at <= held.At) return;
-        RaiseEvent(new ModelTagRemovedV1(cmd.Model, cmd.Anchor, cmd.Tag, at, cmd.Metadata));
+        RaiseEvent(new ModelTagRemovedV1(cmd.Model, cmd.Anchor, cmd.AnchorKey, cmd.Tag, at, cmd.Metadata));
     }
 
     /// <summary>
@@ -271,12 +285,12 @@ public class ManagingAccount : AggregateBase
     {
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
-        if (!TakesModel(cmd.Model, cmd.Anchor)) return;
+        if (!TakesModel(cmd.Model, cmd.Anchor, cmd.AnchorKey)) return;
         string? name = null;
         if (cmd.Name is { } raw && raw.Trim().Length > 0 && (name = InputText.Sanitise(raw, ModelFacts.NameMaxLength)) is null) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (HeldOf(cmd.Model, cmd.Anchor) is { Named: true } said && (at <= said.NamedAt || said.Name == name)) return;
-        RaiseEvent(new ModelNameSetV1(cmd.Model, cmd.Anchor, name, at, cmd.Metadata));
+        RaiseEvent(new ModelNameSetV1(cmd.Model, cmd.Anchor, cmd.AnchorKey, name, at, cmd.Metadata));
     }
 
     public void RecordObjectDeleted(RecordObjectDeleted cmd, DateTime utcNow)

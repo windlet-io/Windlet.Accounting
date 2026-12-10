@@ -7,6 +7,7 @@
     "TenantId": { "type": "string", "pattern": "\\S", "minLength": 1, "maxLength": 64, "description": "The account whose storage holds the model." },
     "Model": { "type": "string", "pattern": "^[^/].*/$", "minLength": 2, "maxLength": 1100, "description": "The model: its folder, an account-relative prefix ending in /, such as orders/<order>/peft-epoch-1/ or models/synion/x/." },
     "Anchor": { "type": "string", "pattern": "^\\S+$", "minLength": 1, "maxLength": 64, "description": "What stored the model: its order, or the upload of the file that makes the folder a model. A folder stored again is another model, which this does not touch." },
+    "AnchorKey": { "type": ["string", "null"], "maxLength": 256, "description": "For an uploaded model, the key of the file whose upload is its Anchor: its first model file, its results.md only when it holds none. A command whose file no longer holds that upload, or whose file was stored before the one of the anchor the model holds while that one still does, records nothing. None for an order's model." },
     "Name": { "type": ["string", "null"], "maxLength": 200, "description": "The name, at most 80 characters once trimmed; null or blank for the name made for it." }
   },
   "required": ["TenantId", "Model", "Anchor"],

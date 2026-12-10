@@ -431,6 +431,8 @@ public class ManagingAccountTests
 
     private const string UploadA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string UploadB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private const string UploadC = "cccccccccccccccccccccccccccccccc";
+    private const string UploadD = "dddddddddddddddddddddddddddddddd";
 
     [Test]
     public void An_object_stored_is_recorded_once_per_upload_and_a_replaced_key_carries_the_bytes_it_replaced()
@@ -544,10 +546,12 @@ public class ManagingAccountTests
 
     private const string Model = "models/synion/full154-epoch-3/";
 
-    private void Tag(string sample, string tag, DateTime at, string model = Model, string anchor = UploadA, Worker? worker = null) =>
-        (worker ?? _sut).Process(Helpers.BuildCloudRequest($"./PayloadSamples/{sample}.json", new Dictionary<string, dynamic?> { ["Model"] = model, ["Anchor"] = anchor, ["Tag"] = tag }, at));
-    private void Name(string? name, DateTime at, string model = Model, string anchor = UploadA, Worker? worker = null) =>
-        (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/set-model-name.json", new Dictionary<string, dynamic?> { ["Model"] = model, ["Anchor"] = anchor, ["Name"] = name }, at));
+    private static string? KeyOf(string model, string? file) => model.StartsWith("orders/") ? null : model + (file ?? "config.json");
+
+    private void Tag(string sample, string tag, DateTime at, string model = Model, string anchor = UploadA, Worker? worker = null, string? file = null) =>
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest($"./PayloadSamples/{sample}.json", new Dictionary<string, dynamic?> { ["Model"] = model, ["Anchor"] = anchor, ["AnchorKey"] = KeyOf(model, file), ["Tag"] = tag }, at));
+    private void Name(string? name, DateTime at, string model = Model, string anchor = UploadA, Worker? worker = null, string? file = null) =>
+        (worker ?? _sut).Process(Helpers.BuildCloudRequest("./PayloadSamples/set-model-name.json", new Dictionary<string, dynamic?> { ["Model"] = model, ["Anchor"] = anchor, ["AnchorKey"] = KeyOf(model, file), ["Name"] = name }, at));
 
     [Test]
     public void A_models_tags_are_added_and_taken_off_once_each_and_an_older_command_never_undoes_a_later_one()
@@ -594,6 +598,37 @@ public class ManagingAccountTests
         Assert.That(Of<ModelNameSetV1>(), Has.Count.EqualTo(2));
         Tag("add-model-tag", "synion", at.AddMinutes(2), anchor: UploadB);
         Assert.That(Of<ModelTagAddedV1>(), Has.Count.EqualTo(2), "and what the model stored since holds stands");
+    }
+
+    [Test]
+    public void An_anchor_counts_only_while_its_file_holds_its_upload_and_over_another_only_once_that_one_is_gone_or_older()
+    {
+        Onboard();
+        const string partial = "models/partial/";
+        Stored(partial + "config.json", 2, UploadA, OnboardedAt.AddHours(3));
+        Stored(partial + "weights.bin", 2, UploadA, OnboardedAt.AddHours(3));
+        var at = OnboardedAt.AddHours(5);
+        Tag("add-model-tag", "a", at, model: partial);
+        Stored(partial + "config.json", 2, UploadB, at.AddMinutes(1));
+        Tag("add-model-tag", "b", at.AddMinutes(2), model: partial, anchor: UploadB);
+        Tag("add-model-tag", "late", at.AddMinutes(3), model: partial);
+        Tag("add-model-tag", "late", at.AddMinutes(3), model: partial, file: "weights.bin");
+        Assert.That(Of<ModelTagAddedV1>().Select(e => e.Tag), Is.EqualTo(new[] { "a", "b" }), "a file of the upload left beside the one stored again is not its anchor");
+
+        const string results = "models/results-first/";
+        Stored(results + "results.md", 2, UploadC, OnboardedAt.AddHours(3));
+        Tag("add-model-tag", "r", at.AddMinutes(4), model: results, anchor: UploadC, file: "results.md");
+        Stored(results + "config.json", 2, UploadD, at.AddMinutes(5));
+        Tag("add-model-tag", "m", at.AddMinutes(6), model: results, anchor: UploadD);
+        Tag("add-model-tag", "late", at.AddMinutes(7), model: results, anchor: UploadC, file: "results.md");
+        Assert.That(Of<ModelTagAddedV1>().Select(e => e.Tag), Is.EqualTo(new[] { "a", "b", "r", "m" }), "results.md stored before the model file anchors it no more, however late a command for it is stamped");
+
+        Deleted(results + "config.json", UploadD, at.AddMinutes(8));
+        Tag("add-model-tag", "back", at.AddMinutes(9), model: results, anchor: UploadC, file: "results.md");
+        Assert.That(Of<ModelTagAddedV1>().Select(e => (e.Tag, e.AnchorKey)).Last(), Is.EqualTo(("back", results + "results.md")), "once the model file is gone, results.md anchors it again");
+        Tag("add-model-tag", "x", at.AddMinutes(9), model: results, anchor: UploadC, file: "nope.md");
+        Tag("add-model-tag", "x", at.AddMinutes(9), model: results, anchor: UploadC, file: "../results.md");
+        Assert.That(Of<ModelTagAddedV1>().Last().Tag, Is.EqualTo("back"), "an anchor's file is one the folder holds directly");
     }
 
     [Test]

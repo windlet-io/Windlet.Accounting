@@ -9,6 +9,7 @@
     "TenantId": "CORR-PORT-001",
     "Model": "models/synion/full154-epoch-3/",
     "Anchor": "0123456789abcdef0123456789abcdef",
+    "AnchorKey": "models/synion/full154-epoch-3/config.json",
     "Tag": "synion"
   }
 }
