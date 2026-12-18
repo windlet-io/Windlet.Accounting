@@ -101,6 +101,38 @@ public class DirectoryTests
     }
 
     [Test]
+    public void An_invitation_withdrawn_lapsed_or_older_than_the_removal_lets_nobody_back()
+    {
+        const string invitation = "a1b2c3d4-0000-4000-8000-0000000000aa";
+        Send("connect-directory", Hour(1));
+        Send("admit-member", Hour(2));
+        Send("remove-member", Hour(3));
+        Send("invite-member", Hour(4), new() { ["InvitationId"] = invitation });
+        Send("cancel-invitation", Hour(5), new() { ["InvitationId"] = invitation });
+        Send("admit-member", Hour(6));
+        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(1), "withdrawn");
+
+        Send("invite-member", Hour(7), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000bb" });
+        Send("admit-member", Created.AddDays(30));
+        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(1), "lapsed");
+
+        Send("admit-member", Hour(8));
+        Send("remove-member", Hour(9));
+        Send("admit-member", Hour(10));
+        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(2), "removed again: the invitation that brought them back once is spent");
+    }
+
+    [Test]
+    public void A_person_may_sign_in_as_two_of_the_directorys_accounts_and_each_stays_theirs()
+    {
+        Send("connect-directory", Hour(1));
+        Send("admit-member", Hour(2));
+        Send("admit-member", Hour(3), new() { ["Subject"] = "maria-second" });
+        Send("admit-member", Hour(4));
+        Assert.That(Of<MemberIdentityLinkedV1>().Select(e => e.Subject).Skip(1), Is.EqualTo(new[] { "maria-oid", "maria-second" }), "nothing dropped, nothing told twice");
+    }
+
+    [Test]
     public void A_member_from_before_is_linked_and_nobody_signs_in_as_another_member()
     {
         Send("invite-member", Hour(1));

@@ -23,7 +23,7 @@ public class Collaborating : AggregateBase
     private string _ownerId = string.Empty;
     private bool _closed;
     private readonly Dictionary<string, string> _members = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string Email, DateTime ExpiresAt, string? InvitedByEmail)> _invitations = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Email, DateTime ExpiresAt, string? InvitedByEmail, DateTime InvitedAt)> _invitations = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Every invitation id ever issued here, answered or not: a redelivered invite must never bring one back.</summary>
     private readonly HashSet<string> _issued = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>When each person now in it joined, and when its owner became one: a command stamped no later speaks of an earlier time, so it is a redelivery.</summary>
@@ -42,8 +42,8 @@ public class Collaborating : AggregateBase
     private DateTime _directoryAt;
     /// <summary>Whose account each identity of a directory is, kept when it is disconnected: the same directory connected again finds its people.</summary>
     private readonly Dictionary<(string Provider, string Directory, string Subject), string> _identities = new();
-    /// <summary>Everyone the owner removed and nobody invited back since, with the email they had here: the directory alone does not let them in again.</summary>
-    private readonly Dictionary<string, string> _removed = new(StringComparer.Ordinal);
+    /// <summary>Everyone the owner removed who has not come back, with the email they had here and when: the directory alone does not let them in again.</summary>
+    private readonly Dictionary<string, (string Email, DateTime At)> _removed = new(StringComparer.Ordinal);
     private bool Exists => _id.Length > 0;
 
     public Collaborating()
@@ -82,9 +82,8 @@ public class Collaborating : AggregateBase
 
     private void Apply(MemberInvitedV1 evt)
     {
-        _invitations[evt.InvitationId] = (evt.Email, evt.ExpiresAt, evt.InvitedByEmail);
+        _invitations[evt.InvitationId] = (evt.Email, evt.ExpiresAt, evt.InvitedByEmail, evt.InvitedAt);
         _issued.Add(evt.InvitationId);
-        foreach (var back in _removed.Where(r => r.Value == evt.Email).Select(r => r.Key).ToList()) _removed.Remove(back);
     }
 
     private void Apply(MemberJoinedV1 evt)
@@ -99,23 +98,19 @@ public class Collaborating : AggregateBase
     {
         _members[evt.MemberId] = evt.Email;
         _joinedAt[evt.MemberId] = evt.AdmittedAt;
+        _removed.Remove(evt.MemberId);
     }
 
     private void Apply(DirectoryConnectedV1 evt) => (_directory, _directoryAt) = ((evt.Provider, evt.Directory), evt.ConnectedAt);
     private void Apply(DirectoryDisconnectedV1 evt) => (_directory, _directoryAt) = (null, evt.DisconnectedAt);
 
-    private void Apply(MemberIdentityLinkedV1 evt)
-    {
-        foreach (var replaced in _identities.Where(i => i.Value == evt.MemberId && i.Key.Provider == evt.Provider && i.Key.Directory == evt.Directory).Select(i => i.Key).ToList())
-            _identities.Remove(replaced);
-        _identities[(evt.Provider, evt.Directory, evt.Subject)] = evt.MemberId;
-    }
+    private void Apply(MemberIdentityLinkedV1 evt) => _identities[(evt.Provider, evt.Directory, evt.Subject)] = evt.MemberId;
 
     private void Apply(InvitationDeclinedV1 evt) => _invitations.Remove(evt.InvitationId);
     private void Apply(InvitationCancelledV1 evt) => _invitations.Remove(evt.InvitationId);
     private void Apply(MemberRemovedV1 evt)
     {
-        _removed[evt.MemberId] = _members.GetValueOrDefault(evt.MemberId, string.Empty);
+        _removed[evt.MemberId] = (_members.GetValueOrDefault(evt.MemberId, string.Empty), evt.RemovedAt);
         Gone(evt.MemberId);
     }
 
@@ -315,7 +310,7 @@ public class Collaborating : AggregateBase
     /// <summary>
     /// Someone of the workspace's directory signed in: they are a member, and who they are in it is kept. Someone in it already is only
     /// linked. Nothing is raised for: a closed workspace, another directory than its own or none, an identity another member signs in as,
-    /// someone the owner removed and nobody invited back, a workspace at <see cref="Workspaces.MaxMembers"/> people.
+    /// someone the owner removed with no invitation made since, at the email they had here, still waiting, a workspace at <see cref="Workspaces.MaxMembers"/> people.
     /// </summary>
     public void Admit(AdmitMember cmd, DateTime utcNow)
     {
@@ -324,12 +319,13 @@ public class Collaborating : AggregateBase
         if (!Exists || _closed) return;
         if (Directories.Named(cmd.Provider, cmd.Directory, cmd.Subject) is not { } identity) return;
         if (_directory != (identity.Provider, identity.Directory)) return;
-        if (Workspaces.Person(cmd.MemberId) is not { } member || _removed.ContainsKey(member)) return;
+        if (Workspaces.Person(cmd.MemberId) is not { } member) return;
         if (_identities.TryGetValue(identity, out var whose) && whose != member) return;
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (!_members.ContainsKey(member))
         {
             if (_members.Count >= Workspaces.MaxMembers) return;
+            if (_removed.TryGetValue(member, out var removed) && !_invitations.Values.Any(i => i.Email == removed.Email && i.InvitedAt > removed.At && i.ExpiresAt > at)) return;
             if (_joinedAt.TryGetValue(member, out var before) && at <= before) return;
             RaiseEvent(new MemberAdmittedV1(member, Emails.Normalise(cmd.MemberEmail) ?? string.Empty, Workspaces.MemberRole, at, cmd.Metadata));
         }
@@ -428,7 +424,7 @@ public class Collaborating : AggregateBase
         else if (result.Outcome == EmailDeliveryOutcome.Rejected) RaiseEvent(new InvitationEmailRejectedV1(id, $"HTTP {result.StatusCode}", at, cmd.Metadata));
     }
 
-    private bool Due(SendInvitationEmail cmd, DateTime utcNow, out (string Email, DateTime ExpiresAt, string? InvitedByEmail) invitation)
+    private bool Due(SendInvitationEmail cmd, DateTime utcNow, out (string Email, DateTime ExpiresAt, string? InvitedByEmail, DateTime InvitedAt) invitation)
     {
         invitation = default;
         if (!Exists || _closed || _emailed.Contains(cmd.InvitationId ?? string.Empty)) return false;

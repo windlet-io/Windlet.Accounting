@@ -1,6 +1,6 @@
 namespace Domain.Events;
 
-/// <summary>This person of the workspace signs in as this identity of its directory: Subject is the provider's own id of the person, never an email. A later one for the same person supersedes it.</summary>
+/// <summary>This person of the workspace signs in as this identity of its directory: Subject is the provider's own id of the person, never an email. A person may sign in as more than one.</summary>
 public class MemberIdentityLinkedV1 : Evento.Event
 {
     public MemberIdentityLinkedV1(string memberId, string provider, string directory, string subject, DateTime linkedAt, IDictionary<string, string> metadata)
