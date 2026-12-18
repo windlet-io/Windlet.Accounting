@@ -179,7 +179,7 @@ public class Collaborating : AggregateBase
 
     /// <summary>
     /// The invited person joins. Nothing is raised for: a closed workspace, an invitation that is not waiting (answered,
-    /// withdrawn, never made), one that has expired, an account whose email is not the one invited, a person already in, a full workspace.
+    /// withdrawn, never made), one that has expired, one made before the owner removed them, an account whose email is not the one invited, a person already in, a full workspace.
     /// </summary>
     public void Accept(AcceptInvitation cmd, DateTime utcNow)
     {
@@ -190,6 +190,7 @@ public class Collaborating : AggregateBase
         var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
         if (at >= invitation.ExpiresAt) return;
         if (Workspaces.Person(cmd.MemberId) is not { } member || _members.ContainsKey(member)) return;
+        if (_removed.TryGetValue(member, out var removed) && invitation.InvitedAt <= removed.At) return;
         if (Emails.Normalise(cmd.MemberEmail) != invitation.Email) return;
         if (_members.Count >= Workspaces.MaxMembers) return;
         RaiseEvent(new MemberJoinedV1(cmd.InvitationId!.ToLowerInvariant(), member, invitation.Email, Workspaces.MemberRole, at, cmd.Metadata));

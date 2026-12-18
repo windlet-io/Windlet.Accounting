@@ -123,6 +123,22 @@ public class DirectoryTests
     }
 
     [Test]
+    public void An_invitation_the_directory_made_needless_does_not_undo_a_later_removal()
+    {
+        Send("connect-directory", Hour(1));
+        Send("invite-member", Hour(2));
+        Send("admit-member", Hour(3));
+        Send("remove-member", Hour(4));
+        Send("accept-invitation", Hour(5));
+        Assert.That(Of<MemberJoinedV1>(), Is.Empty);
+
+        Send("cancel-invitation", Hour(6));
+        Send("invite-member", Hour(7), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000aa" });
+        Send("accept-invitation", Hour(8), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000aa" });
+        Assert.That(Of<MemberJoinedV1>(), Has.Count.EqualTo(1), "invited since");
+    }
+
+    [Test]
     public void A_person_may_sign_in_as_two_of_the_directorys_accounts_and_each_stays_theirs()
     {
         Send("connect-directory", Hour(1));
