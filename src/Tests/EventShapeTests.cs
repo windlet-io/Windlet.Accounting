@@ -16,7 +16,7 @@ public class EventShapeTests
     public void Every_events_constructor_mirrors_its_properties_name_for_name()
     {
         var events = Events.ToList();
-        Assert.That(events, Has.Count.EqualTo(55));
+        Assert.That(events, Has.Count.EqualTo(59));
         Assert.Multiple(() =>
         {
             foreach (var evt in events)

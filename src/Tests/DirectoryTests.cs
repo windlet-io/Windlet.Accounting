@@ -1,0 +1,133 @@
+using Adapter;
+using Domain.Events;
+using Microsoft.Extensions.Logging.Abstractions;
+using Tests.Fakes;
+
+namespace Tests;
+
+/// <summary>A workspace entered through its company's directory (Windlet.Ui#41), through the Worker: who may connect it, whom it lets in.</summary>
+public class DirectoryTests
+{
+    private const string Workspace = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+    private const string Owner = "6f2a1c4e-1111-4bbb-9ccc-000000000001";
+    private const string Maria = "6f2a1c4e-2222-4bbb-9ccc-000000000002";
+    private const string Tenant = "11111111-2222-4333-8444-555555555555";
+    private static readonly DateTime Created = new(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc);
+
+    private Worker _sut = null!;
+    private InMemoryDomainRepository _repo = null!;
+
+    [SetUp]
+    public void Setup()
+    {
+        _repo = new InMemoryDomainRepository();
+        _sut = new Worker(_repo, new WorkerOptions { UtcNow = () => Created, MintUserCode = () => "CDFGHJKM" }, NullLogger.Instance, SchemaCatalogue.FromDirectory());
+        Send("create-workspace", Created);
+    }
+
+    private void Send(string sample, DateTime at, Dictionary<string, dynamic?>? values = null) =>
+        _sut.Process(Helpers.BuildCloudRequest($"./PayloadSamples/{sample}.json", values ?? [], at));
+
+    private List<T> Of<T>() => _repo.EventStore[Workspace].OfType<T>().ToList();
+    private static DateTime Hour(int hours) => Created.AddHours(hours);
+
+    [Test]
+    public void The_owner_connects_their_directory_and_is_who_they_are_in_it()
+    {
+        Send("connect-directory", Hour(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Of<DirectoryConnectedV1>().Select(e => (e.Provider, e.Directory, e.ConnectedBy, e.ConnectedAt)), Is.EqualTo(new[] { ("microsoft", Tenant, Owner, Hour(1)) }));
+            Assert.That(Of<MemberIdentityLinkedV1>().Select(e => (e.MemberId, e.Directory, e.Subject)), Is.EqualTo(new[] { (Owner, Tenant, "owner-oid") }));
+        });
+    }
+
+    [Test]
+    public void Nobody_else_connects_one_and_a_second_waits_for_the_first_to_be_disconnected()
+    {
+        Send("connect-directory", Hour(1), new() { ["ConnectedBy"] = Maria });
+        Assert.That(Of<DirectoryConnectedV1>(), Is.Empty);
+
+        Send("connect-directory", Hour(2));
+        Send("connect-directory", Hour(3), new() { ["Provider"] = "google", ["Directory"] = "example.com" });
+        Assert.That(Of<DirectoryConnectedV1>(), Has.Count.EqualTo(1));
+
+        Send("disconnect-directory", Hour(4));
+        Send("connect-directory", Hour(2));
+        Assert.That(Of<DirectoryConnectedV1>(), Has.Count.EqualTo(1), "a redelivery connects nothing back");
+        Send("connect-directory", Hour(5), new() { ["Provider"] = "google", ["Directory"] = "example.com" });
+        Assert.That(Of<DirectoryConnectedV1>().Last().Directory, Is.EqualTo("example.com"));
+    }
+
+    [Test]
+    public void Someone_of_the_directory_is_a_member_on_their_first_sign_in_and_is_told_once()
+    {
+        Send("connect-directory", Hour(1));
+        Send("admit-member", Hour(2));
+        Send("admit-member", Hour(3));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Of<MemberAdmittedV1>().Select(e => (e.MemberId, e.Email, e.Role, e.AdmittedAt)), Is.EqualTo(new[] { (Maria, "maria@example.com", "member", Hour(2)) }));
+            Assert.That(Of<MemberIdentityLinkedV1>().Select(e => e.MemberId), Is.EqualTo(new[] { Owner, Maria }));
+        });
+    }
+
+    [Test]
+    public void Another_directory_lets_nobody_in_nor_does_none()
+    {
+        Send("admit-member", Hour(1));
+        Send("connect-directory", Hour(2));
+        Send("admit-member", Hour(3), new() { ["Directory"] = "99999999-2222-4333-8444-555555555555" });
+        Send("admit-member", Hour(3), new() { ["Provider"] = "google" });
+        Assert.That(Of<MemberAdmittedV1>(), Is.Empty);
+    }
+
+    [Test]
+    public void Someone_the_owner_removed_comes_back_by_an_invitation_alone()
+    {
+        Send("connect-directory", Hour(1));
+        Send("admit-member", Hour(2));
+        Send("remove-member", Hour(3));
+        Send("admit-member", Hour(4));
+        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(1));
+
+        Send("invite-member", Hour(5), new() { ["Email"] = "someone@example.com" });
+        Send("admit-member", Hour(6));
+        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(1), "someone else's invitation is not theirs");
+
+        Send("invite-member", Hour(7), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000aa" });
+        Send("admit-member", Hour(8));
+        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(2), "invited back at the address they had: their next sign-in lets them in");
+    }
+
+    [Test]
+    public void A_member_from_before_is_linked_and_nobody_signs_in_as_another_member()
+    {
+        Send("invite-member", Hour(1));
+        Send("accept-invitation", Hour(2));
+        Send("connect-directory", Hour(3));
+        Send("admit-member", Hour(4));
+        Assert.That((Of<MemberAdmittedV1>().Count, Of<MemberIdentityLinkedV1>().Last().MemberId), Is.EqualTo((0, Maria)));
+
+        Send("admit-member", Hour(5), new() { ["Subject"] = "owner-oid" });
+        Assert.That(Of<MemberIdentityLinkedV1>(), Has.Count.EqualTo(2), "the owner's identity stays the owner's");
+    }
+
+    [Test]
+    public void The_owner_or_an_administrator_disconnects_it_and_nobody_else()
+    {
+        Send("connect-directory", Hour(1));
+        Send("disconnect-directory", Hour(2), new() { ["DisconnectedBy"] = Maria });
+        Assert.That(Of<DirectoryDisconnectedV1>(), Is.Empty);
+
+        Send("disconnect-directory", Hour(3), new() { ["DisconnectedBy"] = "admin-1", ["SenderId"] = "admin-1", ["SenderKind"] = "admin" });
+        Assert.That(Of<DirectoryDisconnectedV1>().Select(e => (e.DisconnectedBy, e.Directory)), Is.EqualTo(new[] { ("admin-1", Tenant) }));
+
+        Send("admit-member", Hour(4));
+        Assert.That(Of<MemberAdmittedV1>(), Is.Empty, "no directory lets nobody in");
+
+        Send("connect-directory", Hour(5));
+        Send("disconnect-directory", Hour(6));
+        Assert.That(Of<DirectoryDisconnectedV1>(), Has.Count.EqualTo(2));
+    }
+}

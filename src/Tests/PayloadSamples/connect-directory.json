@@ -1,0 +1,16 @@
+{
+  "id": "e5000000-0000-4000-8000-0000000000a1",
+  "time": "2026-11-01T11:30:00.000Z",
+  "type": "ConnectDirectory",
+  "source": "accounting",
+  "dataSchema": "connect-directory/1.0",
+  "dataContentType": "application/json",
+  "data": {
+    "CorrelationId": "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+    "TenantId": "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+    "Provider": "microsoft",
+    "Directory": "11111111-2222-4333-8444-555555555555",
+    "Subject": "owner-oid",
+    "ConnectedBy": "6f2a1c4e-1111-4bbb-9ccc-000000000001"
+  }
+}

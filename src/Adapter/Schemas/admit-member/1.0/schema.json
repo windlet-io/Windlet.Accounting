@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdmitMember",
+  "description": "Lets someone of the workspace's directory in as a member: sent by the platform on their sign-in, with what the provider's token says. Someone the owner removed is not let in again without an invitation. Produces: MemberAdmittedV1, MemberIdentityLinkedV1.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "The workspace, lower case."
+    },
+    "TenantId": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Provider": {
+      "type": "string",
+      "enum": [
+        "microsoft",
+        "google"
+      ]
+    },
+    "Directory": {
+      "type": "string",
+      "pattern": "^[a-z0-9.-]{1,253}$",
+      "description": "The provider's own id of the directory: the Entra tenant id, or the Google Workspace domain, lower case."
+    },
+    "Subject": {
+      "type": "string",
+      "pattern": "^\\S{1,255}$",
+      "description": "The provider's own id of the person in it, never an email."
+    },
+    "MemberId": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 256,
+      "description": "The person's account."
+    },
+    "MemberEmail": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    }
+  },
+  "required": [
+    "CorrelationId",
+    "TenantId",
+    "Provider",
+    "Directory",
+    "Subject",
+    "MemberId"
+  ],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "platform"
+}

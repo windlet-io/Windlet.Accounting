@@ -37,6 +37,13 @@ public class Collaborating : AggregateBase
     private readonly HashSet<string> _emailed = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The idle stretches each person was emailed of, or refused for good (<see cref="IdleNodeEmails.KeyOf"/>): neither is sent again.</summary>
     private readonly HashSet<string> _idleMailed = new(StringComparer.Ordinal);
+    /// <summary>The directory the workspace is entered through, or null (Windlet.Ui#41), and when that last changed.</summary>
+    private (string Provider, string Directory)? _directory;
+    private DateTime _directoryAt;
+    /// <summary>Whose account each identity of a directory is, kept when it is disconnected: the same directory connected again finds its people.</summary>
+    private readonly Dictionary<(string Provider, string Directory, string Subject), string> _identities = new();
+    /// <summary>Everyone the owner removed and nobody invited back since, with the email they had here: the directory alone does not let them in again.</summary>
+    private readonly Dictionary<string, string> _removed = new(StringComparer.Ordinal);
     private bool Exists => _id.Length > 0;
 
     public Collaborating()
@@ -51,6 +58,10 @@ public class Collaborating : AggregateBase
         RegisterTransition<WorkspaceClosedV1>(Apply);
         RegisterTransition<WorkspaceHandedOverV1>(Apply);
         RegisterTransition<MemberRoleSetV1>(Apply);
+        RegisterTransition<DirectoryConnectedV1>(Apply);
+        RegisterTransition<DirectoryDisconnectedV1>(Apply);
+        RegisterTransition<MemberIdentityLinkedV1>(Apply);
+        RegisterTransition<MemberAdmittedV1>(Apply);
         RegisterTransition<InvitationEmailedV1>(Apply);
         RegisterTransition<InvitationEmailRejectedV1>(Apply);
         RegisterTransition<IdleNodeEmailedV1>(evt => _idleMailed.Add(IdleNodeEmails.KeyOf(evt.Node, evt.Since, evt.MemberId)));
@@ -73,6 +84,7 @@ public class Collaborating : AggregateBase
     {
         _invitations[evt.InvitationId] = (evt.Email, evt.ExpiresAt, evt.InvitedByEmail);
         _issued.Add(evt.InvitationId);
+        foreach (var back in _removed.Where(r => r.Value == evt.Email).Select(r => r.Key).ToList()) _removed.Remove(back);
     }
 
     private void Apply(MemberJoinedV1 evt)
@@ -80,11 +92,33 @@ public class Collaborating : AggregateBase
         _invitations.Remove(evt.InvitationId);
         _members[evt.MemberId] = evt.Email;
         _joinedAt[evt.MemberId] = evt.JoinedAt;
+        _removed.Remove(evt.MemberId);
+    }
+
+    private void Apply(MemberAdmittedV1 evt)
+    {
+        _members[evt.MemberId] = evt.Email;
+        _joinedAt[evt.MemberId] = evt.AdmittedAt;
+    }
+
+    private void Apply(DirectoryConnectedV1 evt) => (_directory, _directoryAt) = ((evt.Provider, evt.Directory), evt.ConnectedAt);
+    private void Apply(DirectoryDisconnectedV1 evt) => (_directory, _directoryAt) = (null, evt.DisconnectedAt);
+
+    private void Apply(MemberIdentityLinkedV1 evt)
+    {
+        foreach (var replaced in _identities.Where(i => i.Value == evt.MemberId && i.Key.Provider == evt.Provider && i.Key.Directory == evt.Directory).Select(i => i.Key).ToList())
+            _identities.Remove(replaced);
+        _identities[(evt.Provider, evt.Directory, evt.Subject)] = evt.MemberId;
     }
 
     private void Apply(InvitationDeclinedV1 evt) => _invitations.Remove(evt.InvitationId);
     private void Apply(InvitationCancelledV1 evt) => _invitations.Remove(evt.InvitationId);
-    private void Apply(MemberRemovedV1 evt) => Gone(evt.MemberId);
+    private void Apply(MemberRemovedV1 evt)
+    {
+        _removed[evt.MemberId] = _members.GetValueOrDefault(evt.MemberId, string.Empty);
+        Gone(evt.MemberId);
+    }
+
     private void Apply(MemberLeftV1 evt) => Gone(evt.MemberId);
 
     private void Gone(string member)
@@ -257,6 +291,71 @@ public class Collaborating : AggregateBase
         if (at <= _ownerSince || at <= _joinedAt[member]) return;
         if (_roleSetAt.TryGetValue(member, out var latest) && at < latest) return;
         RaiseEvent(new MemberRoleSetV1(member, cmd.RoleId, held, _ownerId, at, cmd.Metadata));
+    }
+
+    /// <summary>
+    /// The workspace is entered through the owner's directory from now on, and the owner is who they are in it. Nothing is raised for: a
+    /// closed workspace, anyone but the owner, a directory or a person not named, a workspace that has a directory (disconnected first), an
+    /// identity another member signs in as, one stamped no later than the last change (a redelivery).
+    /// </summary>
+    public void Connect(ConnectDirectory cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed || _directory is not null) return;
+        if (Workspaces.Person(cmd.ConnectedBy) != _ownerId) return;
+        if (Directories.Named(cmd.Provider, cmd.Directory, cmd.Subject) is not { } identity) return;
+        if (_identities.TryGetValue(identity, out var whose) && whose != _ownerId) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at <= _ownerSince || at <= _directoryAt) return;
+        RaiseEvent(new DirectoryConnectedV1(identity.Provider, identity.Directory, _ownerId, at, cmd.Metadata));
+        Link(identity, _ownerId, at, cmd.Metadata);
+    }
+
+    /// <summary>
+    /// Someone of the workspace's directory signed in: they are a member, and who they are in it is kept. Someone in it already is only
+    /// linked. Nothing is raised for: a closed workspace, another directory than its own or none, an identity another member signs in as,
+    /// someone the owner removed and nobody invited back, a workspace at <see cref="Workspaces.MaxMembers"/> people.
+    /// </summary>
+    public void Admit(AdmitMember cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed) return;
+        if (Directories.Named(cmd.Provider, cmd.Directory, cmd.Subject) is not { } identity) return;
+        if (_directory != (identity.Provider, identity.Directory)) return;
+        if (Workspaces.Person(cmd.MemberId) is not { } member || _removed.ContainsKey(member)) return;
+        if (_identities.TryGetValue(identity, out var whose) && whose != member) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (!_members.ContainsKey(member))
+        {
+            if (_members.Count >= Workspaces.MaxMembers) return;
+            if (_joinedAt.TryGetValue(member, out var before) && at <= before) return;
+            RaiseEvent(new MemberAdmittedV1(member, Emails.Normalise(cmd.MemberEmail) ?? string.Empty, Workspaces.MemberRole, at, cmd.Metadata));
+        }
+        Link(identity, member, at, cmd.Metadata);
+    }
+
+    private void Link((string Provider, string Directory, string Subject) identity, string member, DateTime at, IDictionary<string, string> metadata)
+    {
+        if (_identities.ContainsKey(identity)) return;
+        RaiseEvent(new MemberIdentityLinkedV1(member, identity.Provider, identity.Directory, identity.Subject, at, metadata));
+    }
+
+    /// <summary>
+    /// The workspace is entered through no directory any more: the owner's word, or an administrator's, the way back in when a directory
+    /// no longer works. One stamped no later than it was connected is a redelivery of one from before.
+    /// </summary>
+    public void Disconnect(DisconnectDirectory cmd, DateTime utcNow)
+    {
+        Ensure.NotNull(cmd, nameof(cmd));
+        Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
+        if (!Exists || _closed || _directory is not { } held) return;
+        var administrator = cmd.Metadata.TryGetValue("sender-kind", out var kind) && kind == "admin";
+        if (Workspaces.Person(cmd.DisconnectedBy) is not { } by || (by != _ownerId && !administrator)) return;
+        var at = CommandTime.AppliesOf(cmd.Metadata) ?? utcNow;
+        if (at <= _directoryAt) return;
+        RaiseEvent(new DirectoryDisconnectedV1(held.Provider, held.Directory, by, at, cmd.Metadata));
     }
 
     /// <summary>Only the owner closes, once; nobody works in it afterwards. The Worker closes the workspace's account in the same act.</summary>

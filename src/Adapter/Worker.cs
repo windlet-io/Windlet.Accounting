@@ -134,6 +134,15 @@ public class Worker
                 case SetMemberRole setMemberRole:
                     aggregate = OnPeople(setMemberRole, (a, now) => a.SetRole(setMemberRole, now));
                     break;
+                case ConnectDirectory connectDirectory:
+                    aggregate = OnPeople(connectDirectory, (a, now) => a.Connect(connectDirectory, now));
+                    break;
+                case AdmitMember admitMember:
+                    aggregate = OnPeople(admitMember, (a, now) => a.Admit(admitMember, now));
+                    break;
+                case DisconnectDirectory disconnectDirectory:
+                    aggregate = OnPeople(disconnectDirectory, (a, now) => a.Disconnect(disconnectDirectory, now));
+                    break;
                 case CloseWorkspace closeWorkspace:
                     aggregate = Handle(closeWorkspace);
                     break;

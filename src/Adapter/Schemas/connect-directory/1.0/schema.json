@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConnectDirectory",
+  "description": "Makes a directory the way into a workspace: sent by the platform once the workspace's owner signed in to it, with what the provider's token says. One that already has a directory is left as it is: disconnect-directory first. Produces: DirectoryConnectedV1, MemberIdentityLinkedV1.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "The workspace, lower case."
+    },
+    "TenantId": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Provider": {
+      "type": "string",
+      "enum": [
+        "microsoft",
+        "google"
+      ]
+    },
+    "Directory": {
+      "type": "string",
+      "pattern": "^[a-z0-9.-]{1,253}$",
+      "description": "The provider's own id of the directory: the Entra tenant id, or the Google Workspace domain, lower case."
+    },
+    "Subject": {
+      "type": "string",
+      "pattern": "^\\S{1,255}$",
+      "description": "The provider's own id of the person in it, never an email."
+    },
+    "ConnectedBy": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 256,
+      "description": "The owner's account."
+    }
+  },
+  "required": [
+    "CorrelationId",
+    "TenantId",
+    "Provider",
+    "Directory",
+    "Subject",
+    "ConnectedBy"
+  ],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "platform"
+}

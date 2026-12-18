@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DisconnectDirectory",
+  "description": "Takes the directory off THIS workspace: from then on its people sign in to it with their own Windlet sign-in again. Whoever only ever signed in by the directory has no other way in until it is connected again. Only the workspace's OWNER sends it, on the WORKSPACE's route, and only on the owner's word. Produces: DirectoryDisconnectedV1.",
+  "type": "object",
+  "properties": {
+    "CorrelationId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "Written by the platform at the edge: the workspace (the route), lower case. Anything sent here is replaced."
+    },
+    "TenantId": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The workspace's id: the route this is sent on."
+    },
+    "DisconnectedBy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256,
+      "description": "Written by the platform at the edge from the credential. Anything sent here is replaced."
+    }
+  },
+  "required": [
+    "TenantId"
+  ],
+  "additionalProperties": false,
+  "x-source": "accounting",
+  "x-scope": "tenant",
+  "x-workspace": "workspace-owner",
+  "impact": {
+    "categories": [
+      "access"
+    ],
+    "confirmation": "required",
+    "warning": "Everyone who only ever signed in by the directory is locked out of the workspace until it is connected again."
+  }
+}
