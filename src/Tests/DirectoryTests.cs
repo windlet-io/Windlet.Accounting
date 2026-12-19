@@ -97,7 +97,43 @@ public class DirectoryTests
 
         Send("invite-member", Hour(7), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000aa" });
         Send("admit-member", Hour(8));
-        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(2), "invited back at the address they had: their next sign-in lets them in");
+        Assert.That(Of<MemberJoinedV1>(), Has.Count.EqualTo(1), "invited back at the address they had: their next sign-in lets them in");
+    }
+
+    [Test]
+    public void One_that_takes_in_only_the_invited_lets_nobody_new_in_on_an_invitation_withdrawn_meanwhile()
+    {
+        Dictionary<string, dynamic?> only = new() { ["InvitedOnly"] = true };
+        Send("connect-directory", Hour(1));
+        Send("invite-member", Hour(2));
+        Send("cancel-invitation", Hour(3));
+        Send("admit-member", Hour(4), only);
+        Assert.That(Of<MemberIdentityLinkedV1>(), Has.Count.EqualTo(1), "the owner's alone");
+
+        Send("invite-member", Hour(5), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000aa" });
+        Send("admit-member", Hour(6), only);
+        Assert.That((Of<MemberJoinedV1>().Count, Of<MemberAdmittedV1>().Count), Is.EqualTo((1, 0)));
+    }
+
+    [Test]
+    public void A_sign_in_takes_up_the_invitation_waiting_for_that_address_and_leaves_the_others()
+    {
+        const string hers = "a1b2c3d4-0000-4000-8000-0000000000aa", other = "a1b2c3d4-0000-4000-8000-0000000000bb", again = "a1b2c3d4-0000-4000-8000-0000000000cc";
+        Send("connect-directory", Hour(1));
+        Send("invite-member", Hour(2), new() { ["InvitationId"] = other, ["Email"] = "someone@example.com" });
+        Send("invite-member", Hour(2), new() { ["InvitationId"] = hers });
+        Send("admit-member", Hour(3));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Of<MemberJoinedV1>().Select(e => (e.InvitationId, e.MemberId, e.Email)), Is.EqualTo(new[] { (hers, Maria, "maria@example.com") }));
+            Assert.That(Of<MemberAdmittedV1>(), Is.Empty);
+            Assert.That(Of<MemberIdentityLinkedV1>().Last().MemberId, Is.EqualTo(Maria));
+        });
+
+        Send("remove-member", Hour(4));
+        Send("invite-member", Hour(5), new() { ["InvitationId"] = again });
+        Send("admit-member", Hour(6));
+        Assert.That(Of<MemberJoinedV1>().Last().InvitationId, Is.EqualTo(again), "the first one is spent, so nothing stands in the way of inviting them again");
     }
 
     [Test]
@@ -119,7 +155,7 @@ public class DirectoryTests
         Send("admit-member", Hour(8));
         Send("remove-member", Hour(9));
         Send("admit-member", Hour(10));
-        Assert.That(Of<MemberAdmittedV1>(), Has.Count.EqualTo(2), "removed again: the invitation that brought them back once is spent");
+        Assert.That(Of<MemberAdmittedV1>().Count + Of<MemberJoinedV1>().Count, Is.EqualTo(2), "removed again: the invitation that brought them back once is spent");
     }
 
     [Test]
@@ -130,12 +166,11 @@ public class DirectoryTests
         Send("admit-member", Hour(3));
         Send("remove-member", Hour(4));
         Send("accept-invitation", Hour(5));
-        Assert.That(Of<MemberJoinedV1>(), Is.Empty);
+        Assert.That(Of<MemberJoinedV1>(), Has.Count.EqualTo(1), "their sign-in took it up, once");
 
-        Send("cancel-invitation", Hour(6));
         Send("invite-member", Hour(7), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000aa" });
         Send("accept-invitation", Hour(8), new() { ["InvitationId"] = "a1b2c3d4-0000-4000-8000-0000000000aa" });
-        Assert.That(Of<MemberJoinedV1>(), Has.Count.EqualTo(1), "invited since");
+        Assert.That(Of<MemberJoinedV1>(), Has.Count.EqualTo(2), "invited since");
     }
 
     [Test]

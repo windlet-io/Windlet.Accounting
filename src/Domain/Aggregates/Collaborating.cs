@@ -310,7 +310,8 @@ public class Collaborating : AggregateBase
 
     /// <summary>
     /// Someone of the workspace's directory signed in: they are a member, and who they are in it is kept. Someone in it already is only
-    /// linked. Nothing is raised for: a closed workspace, another directory than its own or none, an identity another member signs in as,
+    /// linked. An invitation waiting for them is taken up by it, so they join as by accepting it. Nothing is raised for: a closed workspace,
+    /// another directory than its own or none, an identity another member signs in as, someone new to a workspace that takes in only the invited,
     /// someone the owner removed with no invitation made since, at the email they had here, still waiting, a workspace at <see cref="Workspaces.MaxMembers"/> people.
     /// </summary>
     public void Admit(AdmitMember cmd, DateTime utcNow)
@@ -326,9 +327,13 @@ public class Collaborating : AggregateBase
         if (!_members.ContainsKey(member))
         {
             if (_members.Count >= Workspaces.MaxMembers) return;
-            if (_removed.TryGetValue(member, out var removed) && !_invitations.Values.Any(i => i.Email == removed.Email && i.InvitedAt > removed.At && i.ExpiresAt > at)) return;
             if (_joinedAt.TryGetValue(member, out var before) && at <= before) return;
-            RaiseEvent(new MemberAdmittedV1(member, Emails.Normalise(cmd.MemberEmail) ?? string.Empty, Workspaces.MemberRole, at, cmd.Metadata));
+            var email = Emails.Normalise(cmd.MemberEmail) ?? string.Empty;
+            var wasRemoved = _removed.TryGetValue(member, out var removed);
+            var (invitation, invited) = _invitations.FirstOrDefault(i => i.Value.ExpiresAt > at && (wasRemoved ? i.Value.Email == removed.Email && i.Value.InvitedAt > removed.At : i.Value.Email == email));
+            if (invitation is not null) RaiseEvent(new MemberJoinedV1(invitation.ToLowerInvariant(), member, invited.Email, Workspaces.MemberRole, at, cmd.Metadata));
+            else if (!wasRemoved && !cmd.InvitedOnly) RaiseEvent(new MemberAdmittedV1(member, email, Workspaces.MemberRole, at, cmd.Metadata));
+            else return;
         }
         Link(identity, member, at, cmd.Metadata);
     }
@@ -374,7 +379,7 @@ public class Collaborating : AggregateBase
         Ensure.NotNull(cmd, nameof(cmd));
         Ensure.NotNull(cmd.Metadata, nameof(cmd.Metadata));
         if (!Due(cmd, utcNow, out var invitation)) return null;
-        return InvitationEmails.Compose(invitation.Email, _name, invitation.InvitedByEmail, invitation.ExpiresAt, siteUrl);
+        return InvitationEmails.Compose(invitation.Email, _name, invitation.InvitedByEmail, invitation.ExpiresAt, siteUrl, _directory?.Provider);
     }
 
     /// <summary>

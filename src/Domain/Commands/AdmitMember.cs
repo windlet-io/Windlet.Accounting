@@ -12,5 +12,7 @@ public class AdmitMember : Command, IWorkspaceCommand
     public string Subject { get; set; } = string.Empty;
     public string MemberId { get; set; } = string.Empty;
     public string? MemberEmail { get; set; }
+    /// <summary>The workspace takes in only those it invited (its directory.admits setting, read by the edge): without an invitation waiting, nobody new is let in.</summary>
+    public bool InvitedOnly { get; set; }
     public IDictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>();
 }

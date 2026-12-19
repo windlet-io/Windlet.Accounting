@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AdmitMember",
-  "description": "Lets someone of the workspace's directory in as a member: sent by the platform on their sign-in, with what the provider's token says. Someone the owner removed is not let in again without an invitation. Produces: MemberAdmittedV1, MemberIdentityLinkedV1.",
+  "description": "Lets someone of the workspace's directory in as a member: sent by the platform on their sign-in, with what the provider's token says. Someone the owner removed is not let in again without an invitation. An invitation waiting for their email is taken up. Produces: MemberAdmittedV1 or MemberJoinedV1, MemberIdentityLinkedV1.",
   "type": "object",
   "properties": {
     "CorrelationId": {
@@ -44,6 +44,10 @@
         "null"
       ],
       "maxLength": 256
+    },
+    "InvitedOnly": {
+      "type": "boolean",
+      "description": "The workspace takes in only those it invited: someone new with no invitation waiting is not let in."
     }
   },
   "required": [

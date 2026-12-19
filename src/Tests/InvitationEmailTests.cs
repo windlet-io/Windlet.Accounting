@@ -77,6 +77,25 @@ public class InvitationEmailTests
         Assert.That((mail.Subject + mail.Text + mail.Html).Contains('\u202E'), Is.False, "a char compare: a culture's compare ignores this control");
     }
 
+    [TestCase("microsoft", "Microsoft")]
+    [TestCase("google", "Google")]
+    public void To_a_workspace_entered_through_its_company_it_names_that_sign_in(string provider, string said)
+    {
+        var mail = InvitationEmails.Compose("maria@example.com", "Acme", "owner@example.com", Created, "https://windlet.test", provider);
+        foreach (var body in new[] { mail.Text, mail.Html })
+            Assert.That(body, Does.Contain($"choose Sign in with {said}").And.Contain("maria@example.com").And.Contain("already have a Windlet account"));
+    }
+
+    [Test]
+    public void A_connected_workspaces_invitation_is_emailed_naming_its_own_directory()
+    {
+        Create();
+        Send("connect-directory", Created.AddMinutes(1));
+        Invite();
+        Email();
+        Assert.That(_mail.Sent.Single().Text, Does.Contain("choose Sign in with Microsoft"));
+    }
+
     [Test]
     public void A_withdrawn_answered_or_expired_invitation_is_not_emailed()
     {
